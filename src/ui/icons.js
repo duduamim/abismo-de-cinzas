@@ -1,5 +1,6 @@
-// Ícones de itens desenhados em SVG (sem arquivos de imagem externos).
+// Ícones de itens: PNG de texturas/itens, com desenho em SVG como reserva.
 import { getBase } from '../game/itemgen.js';
+import { itemTex, texUrl } from '../gfx/textures.js';
 
 let gid = 0;
 
@@ -138,4 +139,10 @@ export function iconSVG(item, extraClass = '') {
     <defs><linearGradient id="${g}m" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="${shade(t, 1.45)}"/><stop offset=".55" stop-color="${t}"/><stop offset="1" stop-color="${shade(t, 0.45)}"/>
     </linearGradient></defs>${body}</svg>`;
+}
+
+// Ícone para a interface: o PNG do item ou, na falta dele, o desenho em SVG
+export function itemIcon(item, extraClass = '') {
+  const t = itemTex(item);
+  return t ? `<img class="icon ${extraClass}" src="${texUrl(t)}" alt="" draggable="false">` : iconSVG(item, extraClass);
 }

@@ -6,7 +6,7 @@ import {
   addToInventory, slotAccepts, markDirty, itemRect, depositAll, SKILL_SLOTS, upgradeInfo, equipBest, stow,
 } from '../game/state.js';
 import { getBase, applyCurrency, vendorPrice, itemDisplayName } from '../game/itemgen.js';
-import { iconSVG } from './icons.js';
+import { itemIcon } from './icons.js';
 import { showTooltip, hideTooltip } from './tooltip.js';
 
 const CELL = 34;
@@ -20,7 +20,7 @@ const SLOT_LAYOUT = {
   skill1: [3.7, 8.0, 1, 1], skill2: [4.9, 8.0, 1, 1], skill3: [6.1, 8.0, 1, 1], skill4: [7.3, 8.0, 1, 1],
 };
 const SLOT_HINT = {
-  weapon: 'Arma', offhand: 'Mão Secundária', helmet: 'Elmo', amulet: 'Amuleto', body: 'Armadura', ring1: 'Anel', ring2: 'Anel',
+  weapon: 'Arma', offhand: 'Mão livre', helmet: 'Elmo', amulet: 'Amuleto', body: 'Armadura', ring1: 'Anel', ring2: 'Anel',
   gloves: 'Luvas', boots: 'Botas', belt: 'Cinto', flask1: 'Frasco', flask2: 'Frasco',
   skill1: 'Gema', skill2: 'Gema', skill3: 'Gema', skill4: 'Gema',
 };
@@ -175,13 +175,13 @@ function renderEquip() {
     const it = state.equipment[slot];
     const blocked = slot === 'offhand' && state.equipment.weapon && CLASSES[getBase(state.equipment.weapon).cls].twoHanded;
     if (it) {
-      d.innerHTML = iconSVG(it);
+      d.innerHTML = itemIcon(it);
       d.classList.add('r-' + it.rarity, 'filled');
       const b = getBase(it);
       if (b.flask) d.innerHTML += `<div class="charges"><div style="height:${Math.round(((it.charges || 0) / b.flask.max) * 100)}%"></div></div>`;
       if (b.cls === 'gem') d.innerHTML += `<span class="gem-lvl">${it.level}</span>`;
     } else if (blocked) {
-      d.innerHTML = iconSVG(state.equipment.weapon, 'ghost');
+      d.innerHTML = itemIcon(state.equipment.weapon, 'ghost');
       d.classList.add('blocked');
     } else d.innerHTML = `<span class="slot-hint">${SLOT_HINT[slot]}</span>`;
     d.addEventListener('mousedown', (e) => onSlotClick(e, slot));
@@ -204,7 +204,7 @@ function renderGrid(v) {
     const d = document.createElement('div');
     d.className = `inv-item r-${it.rarity}`;
     Object.assign(d.style, { left: it.x * CELL + 'px', top: it.y * CELL + 'px', width: b.w * CELL + 'px', height: b.h * CELL + 'px' });
-    d.innerHTML = iconSVG(it) + (b.stack ? `<span class="stack">${it.stack}</span>` : '') + (b.cls === 'gem' ? `<span class="gem-lvl">${it.level}</span>` : '');
+    d.innerHTML = itemIcon(it) + (b.stack ? `<span class="stack">${it.stack}</span>` : '') + (b.cls === 'gem' ? `<span class="gem-lvl">${it.level}</span>` : '');
     const up = v === views.inv ? upgradeInfo(it) : null;
     if (up && up.gain > 0.5) d.innerHTML += '<span class="up" title="Melhoria">▲</span>';
     if (applying && applying.item.uid === it.uid) d.classList.add('applying');
@@ -222,7 +222,7 @@ function positionHeld() {
   const w = held ? b.w * CELL : CELL, h = held ? b.h * CELL : CELL;
   const key = item.uid + (held ? 'h' : 'a');
   if (heldEl.dataset.uid !== key) {
-    heldEl.innerHTML = iconSVG(item);
+    heldEl.innerHTML = itemIcon(item);
     heldEl.dataset.uid = key;
     heldEl.className = held ? `r-${item.rarity}` : 'applying-cursor';
   }

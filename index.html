@@ -6,33 +6,40 @@
   <title>Abismo de Cinzas — ARPG Idle</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=Jersey+10&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
   <div id="app">
-    <header id="topbar">
-      <div class="logo">Abismo de Cinzas</div>
-      <nav id="menu"></nav>
-      <div class="wallet"><span title="Ouro"><i class="gold-ico"></i><b id="w-gold">0</b></span><span title="Gemas"><i class="gem-ico"></i><b id="w-gems">0</b></span></div>
-    </header>
-    <aside id="left"></aside>
-    <main id="center">
-      <section class="win" id="viewport">
-        <div class="win-t"><span id="area-name"></span><span id="area-sub"></span><span class="grow"></span><button id="btn-farm"></button><button id="btn-town">Acampamento</button></div>
-        <div id="stage">
-          <div id="scene"></div>
-          <div id="vignette"></div>
-          <canvas id="overlay"></canvas>
-          <div id="bossbar" class="hidden"><b></b><div><i></i></div></div>
-          <div id="mapbox"><canvas id="minimap" width="150" height="150"></canvas><div id="mini-pct"></div></div>
-          <div id="toast" role="status"></div>
+    <main id="stage">
+      <div id="scene"></div>
+      <div id="vignette"></div>
+      <canvas id="overlay"></canvas>
+      <div id="place">
+        <h1 id="area-name"></h1>
+        <div id="area-sub"></div>
+        <div class="place-act"><button id="btn-farm"></button><button id="btn-town">Voltar ao acampamento</button></div>
+        <div id="boosts"></div>
+      </div>
+      <div id="bossbar" class="hidden"><b></b><div><i></i></div></div>
+      <aside id="side">
+        <div class="frame">
+          <div id="mapbox"><canvas id="minimap" width="192" height="192"></canvas><div id="mini-pct"></div></div>
+          <div id="purse"></div>
+          <button id="orb-x" title="Abrir o câmbio de orbes"></button>
+          <div id="orbs"></div>
         </div>
-        <div id="xpbar"><i></i><span id="xp-txt"></span></div>
-      </section>
-      <section class="win" id="logwin"><div class="win-t">Registro</div><div id="log"></div></section>
+        <div id="drops" aria-label="Últimos achados"></div>
+      </aside>
+      <div id="log" tabindex="0" aria-label="Registro"></div>
+      <div id="toast" role="status"></div>
     </main>
-    <aside id="right"></aside>
+    <footer id="console">
+      <div id="xpbar"><i></i></div>
+      <section id="char" aria-label="Personagem"></section>
+      <section id="hot" aria-label="Frascos e habilidades"></section>
+      <nav id="menu"></nav>
+    </footer>
   </div>
   <div id="ui"></div>
   <script type="module" src="./src/main.js"></script>

@@ -512,11 +512,11 @@ export class Game {
     this.face(p, tgt.x, tgt.y);
     switch (sk.type) {
       case 'melee_single':
-        this.effect(tgt.x, tgt.y, 1.1, '255,180,90');
+        this.effect(tgt.x, tgt.y, 1.1, '255,180,90', 'impact');
         this.hitEnemy(tgt, s, sk.mult(L));
         break;
       case 'melee_aoe':
-        this.effect(p.x, p.y, sk.radius, '230,230,255');
+        this.effect(p.x, p.y, sk.radius, '230,230,255', 'whirl');
         for (const e of this.enemiesNear(p.x, p.y, sk.radius)) this.hitEnemy(e, s, sk.mult(L));
         break;
       case 'multi_proj': {
@@ -547,13 +547,13 @@ export class Game {
         break;
       }
       case 'spell_nova':
-        this.effect(p.x, p.y, sk.radius, '140,210,255');
+        this.effect(p.x, p.y, sk.radius, '140,210,255', 'nova');
         for (const e of this.enemiesNear(p.x, p.y, sk.radius)) this.spellHit(e, sk, L, s);
         break;
       case 'buff':
         p.buffUntil = this.time + sk.dur;
         p.buffDmg = sk.buff(L);
-        this.effect(p.x, p.y, 2, '255,80,50');
+        this.effect(p.x, p.y, 2, '255,80,50', 'cry');
         this.float(p.x, p.y, sk.name, '#ff9070', 14);
         break;
     }
@@ -563,8 +563,8 @@ export class Game {
     return this.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - x, e.y - y) <= r);
   }
 
-  effect(x, y, radius, rgb) {
-    this.effects.push({ x, y, r: radius, rgb, t: 0, dur: 0.35 });
+  effect(x, y, radius, rgb, kind) {
+    this.effects.push({ x, y, r: radius, rgb, kind, t: 0, dur: 0.35 });
   }
 
   updateEffects(dt) {
@@ -582,7 +582,7 @@ export class Game {
       if (h.src.hp <= 0) h.done = true;
       else if (h.t >= h.dur) {
         h.done = true;
-        this.effect(h.x, h.y, h.r, h.rgb);
+        this.effect(h.x, h.y, h.r, h.rgb, { phys: 'slam', fire: 'blast', cold: 'nova' }[h.type]);
         this.world.shake = 1;
         if (Math.hypot(p.x - h.x, p.y - h.y) <= h.r) this.damagePlayer(h.dmg, h.type, h.src, false);
       }
@@ -880,7 +880,7 @@ export class Game {
           if (pr.spell) {
             const { sk, L } = pr.spell;
             const ex = t.hp > 0 ? t.x : pr.x, ey = t.hp > 0 ? t.y : pr.y;
-            this.effect(ex, ey, sk.radius, '255,120,50');
+            this.effect(ex, ey, sk.radius, '255,120,50', 'blast');
             for (const e of this.enemiesNear(ex, ey, sk.radius)) this.spellHit(e, sk, L, s);
           } else if (t.hp > 0) this.hitEnemy(t, s, pr.mult || 1);
         } else this.enemyHit(pr.src, false);

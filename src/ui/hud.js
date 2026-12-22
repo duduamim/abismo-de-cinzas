@@ -1,8 +1,11 @@
-// Interface em janelas: menu, ficha do personagem, viewport do jogo, bônus, orbes, registro e painéis.
+// HUD: a cena ocupa a tela, com mapa e orbes à direita, registro à esquerda e o console (vida, habilidades, menu) embaixo.
 import { state, getStats, xpToNext, isVip, save, wipe, SKILL_SLOTS, ORB_IDS, FILTER_CLASSES, passivePoints } from '../game/state.js';
 import { getBase, itemDisplayName, makeItem } from '../game/itemgen.js';
 import { RARITIES, CLASSES, BASE_BY_ID } from '../data/items.js';
-import { iconSVG } from './icons.js';
+import { itemIcon } from './icons.js';
+import { pixIcon } from './pixicons.js';
+import { menuIcon } from './skin.js';
+import { tex, texUrl } from '../gfx/textures.js';
 import { showTooltip, hideTooltip } from './tooltip.js';
 import { fmtNum, toggleInventory, toggleStash } from './inventory.js';
 import { SKILLS } from '../data/skills.js';
@@ -21,38 +24,38 @@ export function orbTotals() {
 }
 
 const MENU = [
-  ['btn-inv', 'Inventário', 'I', () => toggleInventory()], ['btn-stash', 'Baú', 'B', () => toggleStash()],
-  ['btn-char', 'Atributos', 'C', () => toggleChar()], ['btn-pass', 'Passivas', 'P', () => togglePassives()],
-  ['btn-filter', 'Filtro', 'L', () => toggleFilter()], ['btn-market', 'Mercado', 'M', () => toggleMarket()],
-  ['btn-opt', 'Opções', 'O', () => toggleOptions()],
+  ['btn-inv', 'Inventário', 'I', 'bag', () => toggleInventory()], ['btn-stash', 'Baú', 'B', 'chest', () => toggleStash()],
+  ['btn-char', 'Atributos', 'C', 'helm', () => toggleChar()], ['btn-pass', 'Passivas', 'P', 'tree', () => togglePassives()],
+  ['btn-filter', 'Filtro', 'L', 'funnel', () => toggleFilter()], ['btn-market', 'Mercado', 'M', 'scales', () => toggleMarket()],
+  ['btn-opt', 'Opções', 'O', 'gear', () => toggleOptions()],
 ];
+const FONT = '20px "Jersey 10", "Trebuchet MS", sans-serif';
 
 export function initHud(g) {
   game = g; world = g.world;
-  $('menu').innerHTML = MENU.map(([id, n, k]) => `<button id="${id}"><span>${n}</span><kbd>${k}</kbd></button>`).join('');
-  $('left').innerHTML = `
-    <section class="win"><div class="win-t">Personagem</div>
-      <div class="prof"><canvas id="portrait" width="96" height="96"></canvas><div><b id="pf-name"></b><div id="pf-lvl"></div><div id="pf-vip"></div></div></div>
-      <button id="pf-pts" class="primary hidden"></button>
+  $('menu').innerHTML = MENU.map(([id, n, k]) => `<button id="${id}" title="${n} (${k})" aria-label="${n}"><kbd>${k}</kbd><span>${n}</span></button>`).join('');
+  MENU.forEach(([id, , , ico], i) => $(id).prepend(menuIcon(i) || pixIcon(ico)));
+  $('btn-pass').insertAdjacentHTML('beforeend', '<em id="pass-pts" class="hidden"></em>');
+  $('char').innerHTML = `
+    <canvas id="portrait" width="96" height="96"></canvas>
+    <div class="vitals">
+      <div class="who"><b id="pf-name"></b><span id="pf-lvl"></span></div>
       <div class="bar life"><i></i><span id="life-txt"></span></div>
       <div class="bar es hidden"><i></i><span id="es-txt"></span></div>
       <div class="bar mana"><i></i><span id="mana-txt"></span></div>
-      <div class="hot">${['flask1', 'flask2'].map((k) => `<div class="flask-slot" data-slot="${k}"></div>`).join('')}${SKILL_SLOTS.map((k) => `<div class="sk-slot" data-slot="${k}"><div class="sk-ico"></div><div class="sk-cd"></div><span class="sk-cost"></span></div>`).join('')}</div>
-    </section>
-    <section class="win"><div class="win-t">Combate</div><div class="kv" id="combat"></div></section>
-    <section class="win"><div class="win-t">Rendimento</div><div class="kv" id="rates"></div></section>`;
-  $('right').innerHTML = `
-    <section class="win"><div class="win-t">Orbes <span class="grow"></span><button id="orb-x">Negociar</button></div><div id="orbs"></div></section>
-    <section class="win"><div class="win-t">Bônus ativos</div><div id="boosts"></div></section>
-    <section class="win fill"><div class="win-t">Últimos achados</div><div id="drops"></div></section>`;
+    </div>`;
+  $('hot').innerHTML = `
+    <div class="slots">${['flask1', 'flask2'].map((k) => `<div class="flask-slot" data-slot="${k}"></div>`).join('')}${SKILL_SLOTS.map((k) => `<div class="sk-slot" data-slot="${k}"><div class="sk-ico"></div><div class="sk-cd"></div><span class="sk-cost"></span></div>`).join('')}</div>
+    <div id="xp-txt"></div>`;
+  $('purse').innerHTML = '<div title="Ouro"><i class="gold-ico"></i><b id="w-gold">0</b><small id="gold-h"></small></div><div title="Gemas"><i class="gem-ico"></i><b id="w-gems">0</b></div>';
+  $('orb-x').innerHTML = '<span>Orbes</span><small id="orb-h"></small>';
   $('ui').insertAdjacentHTML('beforeend', '<div id="charpanel" class="panel hidden"></div><div id="options" class="panel hidden"></div><div id="filterpanel" class="panel hidden"></div>');
   overlay = $('overlay'); ctx = overlay.getContext('2d');
   mini = $('minimap'); mctx = mini.getContext('2d');
   new ResizeObserver(resize).observe($('stage'));
   resize();
 
-  for (const [id, , , fn] of MENU) $(id).onclick = fn;
-  $('pf-pts').onclick = () => togglePassives(true);
+  for (const [id, , , , fn] of MENU) $(id).onclick = fn;
   $('orb-x').onclick = () => openExchange();
   $('btn-town').onclick = () => game.requestTown();
   $('btn-farm').onclick = () => { state.area.farm = !state.area.farm; refresh(); };
@@ -69,7 +72,8 @@ export function initHud(g) {
   // passar o mouse no rótulo do loot mostra o card; clicar manda o personagem pegar
   overlay.addEventListener('mousemove', (e) => {
     const l = labelAt(e.offsetX, e.offsetY);
-    overlay.style.cursor = l ? 'pointer' : 'default';
+    overlay.style.cursor = l && !tex('interface/cursores') ? 'pointer' : '';
+    overlay.classList.toggle('grab', !!l);
     if (l) showTooltip(l.item, e.clientX, e.clientY); else hideTooltip();
   });
   overlay.addEventListener('mouseleave', hideTooltip);
@@ -87,7 +91,7 @@ export function addDrop(item) {
   renderDrops();
 }
 function renderDrops() {
-  $('drops').innerHTML = drops.map((d, i) => `<div class="drop" data-i="${i}">${iconSVG(d)}<span style="color:${RARITIES[d.rarity].color}">${d.stack > 1 ? d.stack + 'x ' : ''}${itemDisplayName(d)}</span></div>`).join('') || '<div class="empty">Raros, orbes e gemas aparecem aqui quando forem coletados.</div>';
+  $('drops').innerHTML = drops.map((d, i) => `<div class="drop" data-i="${i}">${itemIcon(d)}<span style="color:${RARITIES[d.rarity].color}">${d.stack > 1 ? d.stack + 'x ' : ''}${itemDisplayName(d)}</span></div>`).join('');
 }
 
 function labelAt(x, y) {
@@ -116,7 +120,7 @@ export function addLog(text, color = '#c8c0b0') {
   d.style.color = color;
   el.appendChild(d);
   while (el.children.length > 60) el.firstChild.remove();
-  el.scrollTop = el.scrollHeight;
+  if (!el.matches(':hover, :focus')) el.scrollTop = el.scrollHeight;
 }
 
 export function confirmDialog(msg, onYes) {
@@ -129,10 +133,12 @@ export function confirmDialog(msg, onYes) {
   dlg.querySelector('#cf-n').onclick = () => dlg.remove();
 }
 
-export function infoDialog(html) {
+// Quadro de abertura com o título por cima; sem a arte, só o título
+export const introArt = () => (tex('interface/abertura') ? `<div class="intro-art"><img src="${texUrl('interface/abertura')}" alt=""><h2>Abismo de Cinzas</h2></div>` : '<h2>Abismo de Cinzas</h2>');
+export function infoDialog(html, cls = '') {
   const dlg = document.createElement('div');
   dlg.className = 'modal';
-  dlg.innerHTML = `<div class="modal-box">${html}<div class="modal-actions"><button class="primary">OK</button></div></div>`;
+  dlg.innerHTML = `<div class="modal-box ${cls}">${html}<div class="modal-actions"><button class="primary">OK</button></div></div>`;
   document.body.appendChild(dlg);
   dlg.querySelector('button').onclick = () => dlg.remove();
 }
@@ -145,54 +151,52 @@ export function refresh() {
   $('mapbox').classList.toggle('hidden', game.inTown);
   setText('w-gold', fmtNum(pl.gold)); setText('w-gems', fmtNum(pl.gems));
   setText('area-name', game.areaTitle());
-  setText('area-sub', game.inTown ? 'Guardando itens no baú' : `Nível ${state.area.level} · explorado ${Math.round(world.exploredPct() * 100)}%${game.wantTown ? ' · voltando ao acampamento' : ''}`);
+  setText('area-sub', game.inTown ? 'Guardando itens no baú' : `Área de nível ${state.area.level}, ${Math.round(world.exploredPct() * 100)}% explorada${game.wantTown ? '. Voltando ao acampamento' : ''}`);
   $('btn-town').disabled = game.inTown || game.wantTown;
-  setText('btn-farm', state.area.farm ? 'Repetindo a área' : 'Avançando');
+  setText('btn-farm', state.area.farm ? 'No fim: repetir área' : 'No fim: avançar');
   $('btn-farm').title = state.area.farm ? 'Clique para voltar a avançar de área' : 'Clique para repetir a mesma área';
   $('btn-farm').classList.toggle('on', state.area.farm);
   // perfil
-  setText('pf-name', pl.name); setText('pf-lvl', `Nível ${pl.level}`); setText('pf-vip', isVip() ? 'VIP' : '');
+  setText('pf-name', pl.name); setText('pf-lvl', `Nível ${pl.level}, ${fmtNum(s.dps)} DPS`);
   drawPortrait();
   const pts = passivePoints();
-  $('pf-pts').classList.toggle('hidden', pts <= 0);
-  setText('pf-pts', pts === 1 ? '1 ponto de passiva' : `${pts} pontos de passiva`);
+  $('pass-pts').classList.toggle('hidden', pts <= 0);
+  setText('pass-pts', String(pts));
   $('btn-pass').classList.toggle('alert', pts > 0);
   // habilidades e frascos
   document.querySelectorAll('.sk-slot').forEach((f) => {
     const gem = state.equipment[f.dataset.slot], key = gem ? gem.uid + ':' + gem.level : '-';
     if (f.dataset.key === key) return;
     f.dataset.key = key;
-    f.querySelector('.sk-ico').innerHTML = gem ? iconSVG(gem) : '';
+    f.querySelector('.sk-ico').innerHTML = gem ? itemIcon(gem) : '';
     f.querySelector('.sk-cost').textContent = gem ? gem.level : '';
     f.classList.toggle('empty', !gem);
   });
-  document.querySelectorAll('#left .flask-slot').forEach((f) => {
+  document.querySelectorAll('#hot .flask-slot').forEach((f) => {
     const it = state.equipment[f.dataset.slot], key = it ? it.uid + ':' + it.charges : '-';
     if (f.dataset.key === key) return;
     f.dataset.key = key;
     if (!it) { f.innerHTML = ''; return; }
     const fb = getBase(it).flask;
-    f.innerHTML = iconSVG(it) + `<div class="charges"><div style="height:${Math.round(((it.charges || 0) / fb.max) * 100)}%"></div></div>`;
+    f.innerHTML = itemIcon(it) + `<div class="charges"><div style="height:${Math.round(((it.charges || 0) / fb.max) * 100)}%"></div></div>`;
     f.classList.toggle('empty', (it.charges || 0) < fb.use);
   });
-  const kv = (rows) => rows.map(([k, v, c = '']) => `<span>${k}</span><b class="${c}">${v}</b>`).join('');
-  $('combat').innerHTML = kv([['DPS', fmtNum(s.dps)], ['Armadura', s.armour], ['Evasão', s.evasion], ['Res. Fogo', s.res_fire + '%', 'c-fire'], ['Res. Gelo', s.res_cold + '%', 'c-cold'], ['Res. Raio', s.res_light + '%', 'c-light'], ['Res. Caos', s.res_chaos + '%', 'c-chaos']]);
-  const h = (v) => (v ? fmtNum(v * 3600) + '/h' : 'medindo');
-  $('rates').innerHTML = kv([['XP', h(state.rates.xp)], ['Ouro', h(state.rates.gold)], ['Orbes', state.rates.xp ? (state.rates.orbs * 3600).toFixed(0) + '/h' : 'medindo'], ['Abates', fmtNum(state.stats.kills)], ['Mortes', state.stats.deaths], ['Melhor área', state.area.best]]);
+  const rt = state.rates;
+  setText('gold-h', rt.gold ? `${fmtNum(rt.gold * 3600)}/h` : '');
+  setText('orb-h', rt.xp ? `${(rt.orbs * 3600).toFixed(0)}/h` : 'Negociar');
   // orbes
   const tot = orbTotals();
-  $('orbs').innerHTML = ORB_IDS.map((id) => `<div class="orb-row ${tot[id] ? '' : 'zero'}" data-orb="${id}">${iconSVG(orbItem[id])}<span>${BASE_BY_ID[id].name.replace('Orbe ', '')}</span><b>${tot[id] || 0}</b><small><i class="gem-ico"></i>${orbPrice(id).toFixed(id === 'c_frag' || id === 'c_aug' ? 2 : 1)}</small></div>`).join('');
+  $('orbs').innerHTML = ORB_IDS.map((id) => `<div class="orb-row ${tot[id] ? '' : 'zero'}" data-orb="${id}">${itemIcon(orbItem[id])}<span>${BASE_BY_ID[id].name.replace('Orbe ', '')}</span><b>${tot[id] || 0}</b><small><i class="gem-ico"></i>${orbPrice(id).toFixed(id === 'c_frag' || id === 'c_aug' ? 2 : 1)}</small></div>`).join('');
   // bônus
   const left = (t) => { const m = Math.ceil((t - Date.now()) / 60000); return m > 1440 ? Math.ceil(m / 1440) + ' dias' : m + ' min'; };
   const bs = [];
   if (isVip()) bs.push(['VIP: +25% XP e ouro', state.boosts.vipUntil]);
   if (Date.now() < state.boosts.rarityUntil) bs.push(['Lanterna: +50% raridade', state.boosts.rarityUntil]);
   if (Date.now() < state.boosts.xpUntil) bs.push(['Tomo: +50% XP', state.boosts.xpUntil]);
-  $('boosts').innerHTML = bs.map(([n, t]) => `<div class="boost"><span>${n}</span><b>${left(t)}</b></div>`).join('') || '<div class="empty">Nenhum bônus ativo.</div>';
-  if (!drops.length && !$('drops').children.length) renderDrops();
+  $('boosts').innerHTML = bs.map(([n, t]) => `<div class="boost"><span>${n}</span><b>${left(t)}</b></div>`).join('') ;
   const xpN = xpToNext(pl.level);
   document.querySelector('#xpbar i').style.width = (pl.xp / xpN) * 100 + '%';
-  setText('xp-txt', `Nível ${pl.level} · ${fmtNum(pl.xp)} / ${fmtNum(xpN)} XP (${((pl.xp / xpN) * 100).toFixed(1)}%)`);
+  setText('xp-txt', `${fmtNum(pl.xp)} / ${fmtNum(xpN)} XP para o nível ${pl.level + 1}${rt.xp ? ` (${fmtNum(rt.xp * 3600)}/h)` : ''}`);
   if (!$('charpanel').classList.contains('hidden')) renderChar();
 }
 
@@ -234,7 +238,7 @@ function drawOverlay() {
   ctx.clearRect(0, 0, W, H);
   labelRects = [];
   // rótulos de loot
-  ctx.font = '600 12px "Alegreya Sans", Georgia, serif';
+  ctx.font = FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const used = [];
@@ -243,7 +247,7 @@ function drawOverlay() {
     if (l.action === 'hide') continue;
     const p = world.toScreen(l.x, l.y, 0.5);
     const name = (l.item.stack > 1 ? l.item.stack + 'x ' : '') + itemDisplayName(l.item);
-    const w = ctx.measureText(name).width + 14, h = 18;
+    const w = ctx.measureText(name).width + 12, h = 22;
     let y = p.y - 16;
     for (let k = 0; k < 6 && used.some((r) => Math.abs(r.x - p.x) < (r.w + w) / 2 && Math.abs(r.y - y) < h); k++) y -= h + 2;
     used.push({ x: p.x, y, w });
@@ -259,12 +263,12 @@ function drawOverlay() {
   }
   // nomes no acampamento
   if (game.inTown && game.town) {
-    ctx.font = '600 14px "Alegreya Sans", Georgia, serif';
+    ctx.font = FONT;
     for (const t of Object.values(game.town)) {
       const p = world.toScreen(t.x, t.y, 3.2);
       const w = ctx.measureText(t.label).width + 14;
       ctx.fillStyle = 'rgba(0,0,0,.7)';
-      ctx.fillRect(p.x - w / 2, p.y - 10, w, 20);
+      ctx.fillRect(p.x - w / 2, p.y - 11, w, 22);
       ctx.fillStyle = '#e8d8a8';
       ctx.fillText(t.label, p.x, p.y + 1);
     }
@@ -279,11 +283,11 @@ function drawOverlay() {
     ctx.fillStyle = e.tier === 'boss' ? '#d04010' : e.tier === 'rare' ? '#c0a020' : '#b02020';
     ctx.fillRect(p.x - w / 2, p.y, w * (e.hp / e.maxHp), 4);
     if (e.tier !== 'normal') {
-      ctx.font = '600 12px "Alegreya Sans", Georgia, serif';
+      ctx.font = FONT;
       ctx.fillStyle = e.tier === 'boss' ? '#ff9040' : '#ffff77';
-      outlined(e.name, p.x, p.y - 22);
-      ctx.fillStyle = '#b8b0d8'; ctx.font = '500 11px "Alegreya Sans", sans-serif';
-      outlined(e.mods.map((m) => m.name).join(' · '), p.x, p.y - 9);
+      outlined(e.name, p.x, p.y - 32);
+      ctx.fillStyle = '#b8b0d8'; ctx.font = FONT;
+      outlined(e.mods.map((m) => m.name).join(' · '), p.x, p.y - 13);
     }
   }
   // números flutuantes
@@ -292,7 +296,7 @@ function drawOverlay() {
     const p = world.toScreen(f.x, f.y, 2);
     const a = Math.max(0, 1 - f.t / 1.1);
     ctx.globalAlpha = a;
-    ctx.font = `700 ${f.size}px Georgia, serif`;
+    ctx.font = `${Math.round(f.size * 1.35)}px "Jersey 10", sans-serif`;
     ctx.lineWidth = 3; ctx.strokeStyle = '#000';
     ctx.strokeText(f.text, p.x, p.y - f.t * 40);
     ctx.fillStyle = f.color;
@@ -303,10 +307,10 @@ function drawOverlay() {
   if (game.player.dead) {
     ctx.fillStyle = 'rgba(60,0,0,.35)';
     ctx.fillRect(0, 0, W, H);
-    ctx.font = '700 42px Cinzel, Georgia, serif';
+    ctx.font = '72px "Jacquard 24", Georgia, serif';
     ctx.fillStyle = '#c02020';
     ctx.fillText('Você morreu', W / 2, H / 2 - 40);
-    ctx.font = '16px Georgia, serif';
+    ctx.font = FONT;
     ctx.fillStyle = '#ccc';
     ctx.fillText(`Renascendo em ${Math.max(0, 3 - game.player.deadT).toFixed(1)}s`, W / 2, H / 2);
   }
@@ -314,9 +318,11 @@ function drawOverlay() {
 
 // ---------- Minimapa ----------
 export function drawMinimap() {
-  const S = 150;
+  const S = 192;
   const w = world;
   const sc = 3; // pixels por tile
+  const icons = tex('interface/minimapa');
+  const mark = (i, x, y) => { if (icons) mctx.drawImage(icons, i * 8, 0, 8, 8, Math.round(x * sc + 1.5) - 4, Math.round(y * sc + 1.5) - 4, 8, 8); return !!icons; };
   mctx.clearRect(0, 0, S, S);
   mctx.save();
   mctx.translate(S / 2, S / 2);
@@ -330,15 +336,18 @@ export function drawMinimap() {
   }
   for (const e of game.enemies) {
     if (e.hp <= 0 || !w.isVisible(e.x, e.y)) continue;
+    if (e.tier !== 'normal' && mark(e.tier === 'boss' ? 3 : 2, e.x, e.y)) continue;
     mctx.fillStyle = e.tier === 'boss' ? '#ff8030' : e.tier === 'rare' ? '#ffff60' : '#e03030';
     mctx.fillRect(e.x * sc - 1, e.y * sc - 1, 3, 3);
   }
-  if (w.isSeen(game.portal.x, game.portal.y)) {
+  if (w.isSeen(game.portal.x, game.portal.y) && !mark(game.portalOpen ? 4 : 5, game.portal.x, game.portal.y)) {
     mctx.fillStyle = game.portalOpen ? '#60a0ff' : '#666';
     mctx.beginPath(); mctx.arc(game.portal.x * sc + 1.5, game.portal.y * sc + 1.5, 4, 0, 7); mctx.fill();
   }
-  mctx.fillStyle = '#40ff60';
-  mctx.beginPath(); mctx.arc(game.player.x * sc + 1.5, game.player.y * sc + 1.5, 3, 0, 7); mctx.fill();
+  if (!mark(0, game.player.x, game.player.y)) {
+    mctx.fillStyle = '#40ff60';
+    mctx.beginPath(); mctx.arc(game.player.x * sc + 1.5, game.player.y * sc + 1.5, 3, 0, 7); mctx.fill();
+  }
   mctx.restore();
   $('mini-pct').textContent = game.portalOpen ? 'Portal aberto' : '';
 }
@@ -438,7 +447,7 @@ function renderFilter() {
       ${rows.map(([k, n]) => `<div class="lf-row"><span style="color:${RARITIES[k].color}">${n}</span>${lvl(k)}${opt(k, f[k])}</div>`).join('')}
       <div class="lf-note">Ocultar: nem aparece. Mostrar: aparece com nome, mas fica no chão. Pegar: o personagem vai buscar.</div>
       <div class="lf-h">Orbes</div>
-      ${ORB_IDS.map((id) => `<div class="lf-row"><span class="lf-orb">${iconSVG(orbItem[id])}${BASE_BY_ID[id].name}</span>${opt('orbs.' + id, f.orbs[id])}</div>`).join('')}
+      ${ORB_IDS.map((id) => `<div class="lf-row"><span class="lf-orb">${itemIcon(orbItem[id])}${BASE_BY_ID[id].name}</span>${opt('orbs.' + id, f.orbs[id])}</div>`).join('')}
       <div class="lf-h">Tipos de equipamento que ele pega</div>
       <div class="lf-cats">${FILTER_CLASSES.map((k) => `<label class="chk"><input type="checkbox" data-cls="${k}" ${f.classes[k] ? 'checked' : ''}> ${CLASSES[k].name}</label>`).join('')}</div>
       <div class="lf-h">Vender no Acampamento</div>
