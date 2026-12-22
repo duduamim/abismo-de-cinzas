@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abismo de Cinzas — ARPG Idle</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="logo">Abismo de Cinzas</div>
+      <nav id="menu"></nav>
+      <div class="wallet"><span title="Ouro"><i class="gold-ico"></i><b id="w-gold">0</b></span><span title="Gemas"><i class="gem-ico"></i><b id="w-gems">0</b></span></div>
+    </header>
+    <aside id="left"></aside>
+    <main id="center">
+      <section class="win" id="viewport">
+        <div class="win-t"><span id="area-name"></span><span id="area-sub"></span><span class="grow"></span><button id="btn-farm"></button><button id="btn-town">Acampamento</button></div>
+        <div id="stage">
+          <div id="scene"></div>
+          <div id="vignette"></div>
+          <canvas id="overlay"></canvas>
+          <div id="bossbar" class="hidden"><b></b><div><i></i></div></div>
+          <div id="mapbox"><canvas id="minimap" width="150" height="150"></canvas><div id="mini-pct"></div></div>
+          <div id="toast" role="status"></div>
+        </div>
+        <div id="xpbar"><i></i><span id="xp-txt"></span></div>
+      </section>
+      <section class="win" id="logwin"><div class="win-t">Registro</div><div id="log"></div></section>
+    </main>
+    <aside id="right"></aside>
+  </div>
+  <div id="ui"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

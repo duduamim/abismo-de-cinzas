@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Folha de sprites</title><body style="background:#4a443e;margin:0"><canvas id="c" width="1200" height="860"></canvas>
+<script type="module">
+import { creatureSheet, playerSheet, propSprite, decalSprite, makeFloor, makeWall } from '../src/gfx/sprites.js';
+const x = document.getElementById('c').getContext('2d'); x.imageSmoothingEnabled = false;
+const f = (s, c, r, dx, dy, z = 2) => x.drawImage(s.img, c * s.fw, r * s.fh, s.fw, s.fh, dx, dy, s.fw * z, s.fh * z);
+const I = (b) => ({ base: b });
+const eqs = [{ weapon: I('w_sword'), body: I('b_doublet') }, { weapon: I('w_axe2'), body: I('b_plate3'), helmet: I('h_plate3'), gloves: I('g_plate3'), boots: I('f_plate3') }, { weapon: I('w_bow3'), body: I('b_vest3'), helmet: I('h_hood3') }, { weapon: I('w_mace2'), offhand: I('s_tower3'), body: I('b_robe3'), helmet: I('h_crown3') }];
+eqs.forEach((e, i) => { const s = playerSheet(e); [[0, 0], [5, 0], [13, 0], [15, 0], [0, 1]].forEach(([c, r], k) => f(s, c, r, (i % 2) * 600 + k * 116, Math.floor(i / 2) * 108 - 6)); });
+['skeleton', 'ghoul', 'brute', 'cultist', 'wraith', 'spider', 'sentinel', 'vendor'].forEach((t, i) => { const s = creatureSheet(t); f(s, 0, 0, (i % 4) * 300, 210 + Math.floor(i / 4) * 112); f(s, 14, 0, (i % 4) * 300 + 105, 210 + Math.floor(i / 4) * 112); });
+['skeleton', 'spider', 'cultist', 'wraith', 'brute'].forEach((t, i) => f(creatureSheet(t, 'boss'), 0, 0, i * 200, 440));
+['chest', 'crate', 'barrel', 'brazier', 'tent', 'tomb', 'urn', 'stalag'].forEach((k, i) => { const s = propSprite(k); x.drawImage(s.img, i * 78, 640, s.w * 2, s.h * 2); });
+['bones', 'skull', 'rubble', 'grass', 'puddle', 'mushroom', 'snow', 'blood', 'candle', 'crystal'].forEach((k, i) => { const s = decalSprite(k); x.drawImage(s.img, 640 + i * 52, 660, 48, 48); });
+[['stone', '#5c5248', '#5a4e44', 11], ['swamp', '#3c4630', '#46503a', 23], ['marble', '#64525a', '#5a444e', 37], ['ice', '#566474', '#4c5c70', 53], ['void', '#3c3450', '#463a5e', 71]].forEach(([style, floorHex, wallHex, seed], i) => { const t = { style, floorHex, wallHex, seed }, w = makeWall(t); x.drawImage(w.face, i * 240, 730, 230, 29); x.drawImage(makeFloor(t), 0, 0, 144, 60, i * 240, 759, 230, 96); });
+document.title = 'pronto';
+</script>
