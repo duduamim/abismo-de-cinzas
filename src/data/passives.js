@@ -85,10 +85,11 @@ for (const n of NODES) NEIGH[n.id] = [];
 for (const [a, b] of LINKS) { NEIGH[a].push(b); NEIGH[b].push(a); }
 
 export const keystones = (list) => list.filter((id) => NODE_BY_ID[id]?.kind === 'keystone').length;
-export function canAllocate(list, id) {
+// `sector`: por onde a classe entra na árvore. Os outros setores se alcançam pelas pontes.
+export function canAllocate(list, id, sector) {
   if (list.includes(id)) return false;
   if (NODE_BY_ID[id].kind === 'keystone' && keystones(list) >= MAX_KEYSTONES) return false;
-  return NEIGH[id].some((n) => n === 'start' || list.includes(n));
+  return NEIGH[id].some((n) => (n === 'start' ? !sector || NODE_BY_ID[id].sector === sector : list.includes(n)));
 }
 // pode devolver só se o resto continuar ligado ao centro
 export function canRefund(list, id) {

@@ -7,6 +7,7 @@ import { state, load, save, newCharacter, getStats } from './game/state.js';
 import { initInventory, toggleInventory, toggleStash, render as renderInventory, fmtNum, stowHeld } from './ui/inventory.js';
 import { initMarket, toggleMarket, marketTick } from './ui/market.js';
 import { initHud, refresh, frame, drawMinimap, addLog, toast, confirmDialog, infoDialog, introArt, toggleChar, toggleFilter, toggleOptions, addDrop } from './ui/hud.js';
+import { chooseClass } from './ui/classes.js';
 import { initPassives, togglePassives } from './ui/passives.js';
 
 await loadTextures(() => { clearArt(); clearTiles(); applySkin(); });
@@ -28,7 +29,7 @@ const hooks = {
 initInventory(hooks);
 initMarket(hooks);
 initPassives(hooks);
-initHud(game);
+initHud(game, { newGame });
 
 bus.on('log', ({ text, color }) => addLog(text, color));
 bus.on('inventory', () => { renderInventory(); refresh(); });
@@ -36,8 +37,22 @@ bus.on('drop', addDrop);
 bus.on('levelup', () => refresh());
 bus.on('map', () => refresh());
 
+// O jogo fica parado enquanto a classe não for escolhida
+let choosing = false;
+function newGame(first) {
+  choosing = true;
+  chooseClass((cls) => {
+    newCharacter(cls);
+    game.startMap();
+    choosing = false;
+    save();
+    refresh(); renderInventory();
+    if (first === true) welcome();
+  });
+}
 game.startMap();
-if (!hadSave) {
+if (!hadSave) newGame(true);
+function welcome() {
   infoDialog(`${introArt()}
     <p>Seu exilado explora sozinho: anda pela névoa, enfrenta o que aparece e recolhe o loot.</p>
     <p>Você cuida do equipamento, do inventário e do mercado.</p>
@@ -91,6 +106,7 @@ let slow = 0, mini = 0, autosave = 0, mk = 0, rate = 0;
 function advance(now) {
   let dt = Math.max(0, (now - last) / 1000);
   last = now;
+  if (choosing) return 0;
   if (dt > MAX_CATCHUP) { grantOffline((dt - MAX_CATCHUP) * 1000); dt = MAX_CATCHUP; }
   const total = dt;
   if (dt <= 0.1) game.update(dt); else while (dt > 0) { game.update(Math.min(STEP, dt)); dt -= STEP; }

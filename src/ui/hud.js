@@ -1,4 +1,5 @@
 // HUD: a cena ocupa a tela, com mapa e orbes à direita, registro à esquerda e o console (vida, habilidades, menu) embaixo.
+import { HEROES } from '../data/classes.js';
 import { state, getStats, xpToNext, isVip, save, wipe, SKILL_SLOTS, ORB_IDS, FILTER_CLASSES, passivePoints } from '../game/state.js';
 import { getBase, itemDisplayName, makeItem } from '../game/itemgen.js';
 import { RARITIES, CLASSES, BASE_BY_ID } from '../data/items.js';
@@ -31,7 +32,9 @@ const MENU = [
 ];
 const FONT = '20px "Jersey 10", "Trebuchet MS", sans-serif';
 
-export function initHud(g) {
+let hooks = {};
+export function initHud(g, h = {}) {
+  hooks = h;
   game = g; world = g.world;
   $('menu').innerHTML = MENU.map(([id, n, k]) => `<button id="${id}" title="${n} (${k})" aria-label="${n}"><kbd>${k}</kbd><span>${n}</span></button>`).join('');
   MENU.forEach(([id, , , ico], i) => $(id).prepend(menuIcon(i) || pixIcon(ico)));
@@ -201,7 +204,7 @@ export function refresh() {
 }
 
 function drawPortrait() {
-  const sh = playerSheet(state.equipment);
+  const sh = playerSheet(state.equipment, state.player.cls);
   if (sh === portraitSheet) return;
   portraitSheet = sh;
   const c = $('portrait').getContext('2d');
@@ -364,12 +367,15 @@ export { toggleChar };
 function renderChar() {
   const s = getStats();
   const pl = state.player;
+  const hero = HEROES[pl.cls];
   const row = (k, v, c = '') => `<div class="cs-row"><span>${k}</span><b class="${c}">${v}</b></div>`;
   const rng = (r) => (r ? `${r[0]}-${r[1]}` : null);
   $('charpanel').innerHTML = `
-    <div class="panel-title"><span>${pl.name} · Nível ${pl.level}</span><button class="close">✕</button></div>
+    <div class="panel-title"><span>Atributos</span><button class="close">✕</button></div>
     <div class="cs">
-      <div class="cs-h">Atributos</div>
+      ${row(hero ? hero.name : pl.name, `Nível ${pl.level}`)}
+      ${hero ? `<p class="cs-note">${hero.bonus()}</p>` : ''}
+      <div class="cs-h">Básicos</div>
       ${row('Força', s.str, 'c-str')}${row('Destreza', s.dex, 'c-dex')}${row('Inteligência', s.int, 'c-int')}
       <div class="cs-h">Defesa</div>
       ${row('Vida', s.life)}${row('Escudo de Energia', s.es)}${row('Armadura', s.armour)}${row('Avaliação de Evasão', s.evasion)}
@@ -377,7 +383,7 @@ function renderChar() {
       ${row('Resistência a Fogo', s.res_fire + '%', 'c-fire')}${row('Resistência a Gelo', s.res_cold + '%', 'c-cold')}
       ${row('Resistência a Raio', s.res_light + '%', 'c-light')}${row('Resistência a Caos', s.res_chaos + '%', 'c-chaos')}
       <div class="cs-h">Ataque</div>
-      ${row('DPS estimado', s.dps)}${row('Dano Físico', rng(s.phys))}
+      ${row('DPS estimado', s.dps)}${row(s.style === 'magic' ? 'Dano Mágico' : 'Dano Físico', rng(s.phys))}
       ${s.fire ? row('Dano de Fogo', rng(s.fire), 'c-fire') : ''}${s.cold ? row('Dano de Gelo', rng(s.cold), 'c-cold') : ''}${s.light ? row('Dano de Raio', rng(s.light), 'c-light') : ''}
       ${row('Ataques por segundo', s.aps.toFixed(2))}${row('Chance de Crítico', s.crit.toFixed(2) + '%')}${row('Multiplicador Crítico', s.critMulti + '%')}
       ${row('Precisão', s.acc)}${row('Alcance', s.ranged ? 'À distância' : 'Corpo a corpo')}
@@ -415,6 +421,7 @@ export function toggleOptions() {
   p.querySelector('#op-save').onclick = () => { save(); toast('Jogo salvo.'); };
   p.querySelector('#op-wipe').onclick = () => confirmDialog('Apagar o personagem e começar do zero? Isso não pode ser desfeito.', () => {
     wipe(); game.startMap(); refresh(); p.classList.add('hidden');
+    hooks.newGame();
   });
 }
 

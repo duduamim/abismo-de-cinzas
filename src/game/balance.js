@@ -11,6 +11,11 @@ export const BAL = {
   deathXpLoss: 0.05,               // fração do XP do nível perdida ao morrer
   rollCd: 4,                       // recarga da esquiva (s)
   slamCd: 6, slamTime: 1.3, slamDmg: 2.6, slamRadius: 2.2, // golpe carregado do chefe
+  hero: {
+    guardPer: 5, guardMax: 20, guardRadius: 2.6, // Quebra-Ferro: % de dano a menos por inimigo perto
+    kiteDist: 3.2, kiteSpeed: 0.7,              // Rastreadora: recua se o inimigo estiver mais perto que isso
+    manaShield: 30,                             // Brasário: % da mana máxima que vira escudo de energia
+  },
   drop: {
     item: 0.06,                    // chance de item por inimigo comum
     orb: 0.006, orbRare: 0.08,     // chance de orbe: comum / raro

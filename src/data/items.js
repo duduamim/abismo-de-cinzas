@@ -24,6 +24,8 @@ export const CLASSES = {
   mace: { name: 'Maça de Uma Mão', slots: ['weapon'], group: 'weapon', w: 2, h: 3 },
   axe2: { name: 'Machado de Duas Mãos', slots: ['weapon'], group: 'weapon', w: 2, h: 4, twoHanded: true },
   bow: { name: 'Arco', slots: ['weapon'], group: 'weapon', w: 2, h: 4, twoHanded: true, ranged: true },
+  staff: { name: 'Cajado de Duas Mãos', slots: ['weapon'], group: 'weapon', w: 2, h: 4, twoHanded: true, ranged: true, magic: true },
+  wand: { name: 'Varinha', slots: ['weapon'], group: 'weapon', w: 1, h: 2, ranged: true, magic: true },
   flask: { name: 'Frasco de Vida', slots: ['flask1', 'flask2'], group: 'flask', w: 1, h: 2 },
   currency: { name: 'Orbe', slots: [], group: 'currency', w: 1, h: 1 },
   gem: { name: 'Gema de Habilidade', slots: ['skill1', 'skill2', 'skill3', 'skill4'], group: 'gem', w: 1, h: 1 },
@@ -104,6 +106,15 @@ export const BASES = [
   b({ id: 'w_axe3', cls: 'axe2', name: 'Ceifadora Abissal', g: 'f', lvl: 34, weapon: { min: 68, max: 124, aps: 1.12, crit: 5.5, range: 1.7 }, icon: 'axe', tint: '#8a6ac0' }),
   b({ id: 'w_bow3', cls: 'bow', name: 'Arco de Serpe', g: 'm', lvl: 28, weapon: { min: 31, max: 62, aps: 1.2, crit: 7, range: 7.5 }, icon: 'bow', tint: '#4a7a4a' }),
   b({ id: 'w_bow4', cls: 'bow', name: 'Arco do Vazio', g: 'm', lvl: 42, weapon: { min: 50, max: 98, aps: 1.2, crit: 7.5, range: 7.5 }, icon: 'bow', tint: '#8a5ac0' }),
+  // Armas mágicas: atacam de longe e o dano cresce com o dano mágico
+  b({ id: 'w_staff', cls: 'staff', name: 'Cajado de Freixo Queimado', g: 'm', lvl: 1, weapon: { min: 10, max: 17, aps: 1.0, crit: 6, range: 6.5 }, implicits: [{ stat: 'spell_g', min: 15, max: 20 }], icon: 'staff', tint: '#7a5a40' }),
+  b({ id: 'w_staff2', cls: 'staff', name: 'Bordão do Penitente', g: 'm', lvl: 15, weapon: { min: 24, max: 42, aps: 1.0, crit: 6.5, range: 6.5 }, implicits: [{ stat: 'spell_g', min: 22, max: 30 }], icon: 'staff', tint: '#8a8a94' }),
+  b({ id: 'w_staff3', cls: 'staff', name: 'Cajado do Coro Mudo', g: 'm', lvl: 28, weapon: { min: 46, max: 78, aps: 1.05, crit: 7, range: 7 }, implicits: [{ stat: 'spell_g', min: 32, max: 42 }], icon: 'staff', tint: '#cfc4a4' }),
+  b({ id: 'w_staff4', cls: 'staff', name: 'Haste do Vazio', g: 'f', lvl: 42, weapon: { min: 76, max: 124, aps: 1.05, crit: 7.5, range: 7, bolt: 'void' }, implicits: [{ stat: 'spell_g', min: 44, max: 56 }], icon: 'staff', tint: '#8a5ac0' }),
+  b({ id: 'w_wand', cls: 'wand', name: 'Varinha de Osso', g: 'f', lvl: 1, weapon: { min: 6, max: 10, aps: 1.4, crit: 7, range: 6 }, implicits: [{ stat: 'spell_g', min: 8, max: 12 }], icon: 'wand', tint: '#d8cfb8' }),
+  b({ id: 'w_wand2', cls: 'wand', name: 'Varinha de Cobre', g: 'f', lvl: 14, weapon: { min: 13, max: 22, aps: 1.45, crit: 7, range: 6 }, implicits: [{ stat: 'spell_g', min: 12, max: 17 }], icon: 'wand', tint: '#b87848' }),
+  b({ id: 'w_wand3', cls: 'wand', name: 'Tição Ritual', g: 'm', lvl: 26, weapon: { min: 24, max: 41, aps: 1.45, crit: 7.5, range: 6.5 }, implicits: [{ stat: 'spell_g', min: 18, max: 24 }], icon: 'wand', tint: '#5a4038' }),
+  b({ id: 'w_wand4', cls: 'wand', name: 'Ponteiro do Abismo', g: 'm', lvl: 38, weapon: { min: 37, max: 64, aps: 1.5, crit: 8, range: 6.5, bolt: 'void' }, implicits: [{ stat: 'spell_g', min: 25, max: 32 }], icon: 'wand', tint: '#8a6ac0' }),
   b({ id: 'fl_giant', cls: 'flask', name: 'Frasco de Vida Sagrado', g: 'm', lvl: 34, flask: { amount: 750, max: 45, use: 10, dur: 3 }, icon: 'flask', tint: '#ff4a4a' }),
   // Frascos
   b({ id: 'fl_small', cls: 'flask', name: 'Frasco de Vida Pequeno', g: 'm', lvl: 1, flask: { amount: 95, max: 30, use: 10, dur: 2 }, icon: 'flask', tint: '#c02020' }),
@@ -124,6 +135,11 @@ export const BASES = [
   b({ id: 'gem_fire', cls: 'gem', skill: 'fireball', name: 'Esfera Ígnea', lvl: 1, value: 10, icon: 'gem', tint: '#3a6ad8' }),
   b({ id: 'gem_nova', cls: 'gem', skill: 'frost_nova', name: 'Nova de Geada', lvl: 4, value: 14, icon: 'gem', tint: '#3a6ad8' }),
   b({ id: 'gem_chain', cls: 'gem', skill: 'chain_light', name: 'Corrente de Raios', lvl: 6, value: 16, icon: 'gem', tint: '#3a6ad8' }),
+  b({ id: 'gem_rift', cls: 'gem', skill: 'rift', name: 'Fenda Rubra', lvl: 5, value: 16, icon: 'gem', tint: '#c84a3a' }),
+  b({ id: 'gem_rain', cls: 'gem', skill: 'arrow_rain', name: 'Chuva de Flechas', lvl: 3, value: 14, icon: 'gem', tint: '#3aa84a' }),
+  b({ id: 'gem_trap', cls: 'gem', skill: 'spike_trap', name: 'Armadilha de Espinhos', lvl: 2, value: 12, icon: 'gem', tint: '#3aa84a' }),
+  b({ id: 'gem_step', cls: 'gem', skill: 'shadow_step', name: 'Passo de Sombra', lvl: 5, value: 14, icon: 'gem', tint: '#3aa84a' }),
+  b({ id: 'gem_veil', cls: 'gem', skill: 'ash_veil', name: 'Véu de Cinzas', lvl: 2, value: 12, icon: 'gem', tint: '#3a6ad8' }),
 ];
 
 export const BASE_BY_ID = Object.fromEntries(BASES.map((x) => [x.id, x]));
@@ -137,7 +153,7 @@ for (const x of BASES) {
 const T = (lvl, min, max) => ({ lvl, min, max });
 const ARMOUR = ['helmet', 'body', 'gloves', 'boots', 'shield', 'focus'];
 const JEWEL = ['ring', 'amulet', 'belt'];
-const WEAPON = ['sword', 'mace', 'axe2', 'bow'];
+const WEAPON = ['sword', 'mace', 'axe2', 'bow', 'staff', 'wand'];
 
 // name: [masculino, feminino] para itens mágicos ("Capuz Vigoroso", "Túnica Vigorosa")
 export const AFFIXES = [
@@ -172,6 +188,9 @@ export const AFFIXES = [
     classes: ['ring', 'amulet', 'gloves'], tiers: [T(1, [1, 1], [2, 3]), T(10, [2, 3], [4, 6]), T(20, [3, 5], [7, 9]), T(32, [5, 7], [10, 13]), T(45, [7, 9], [14, 17])] },
   { id: 'acc', kind: 'prefix', stat: 'acc', text: '+# à Precisão', name: ['Preciso', 'Precisa'],
     classes: ['helmet', 'gloves', 'ring', 'amulet', ...WEAPON], tiers: [T(1, 11, 30), T(8, 31, 60), T(16, 61, 100), T(25, 101, 150), T(35, 151, 200), T(46, 201, 260)] },
+
+  { id: 'spell_g', kind: 'prefix', stat: 'spell_g', text: '#% de aumento de Dano Mágico', name: ['Ritual', 'Ritual'],
+    classes: ['staff', 'wand', 'focus'], tiers: [T(1, 8, 14), T(8, 15, 22), T(16, 23, 31), T(25, 32, 41), T(35, 42, 52), T(46, 53, 65)] },
 
   // ----- Sufixos -----
   { id: 'str', kind: 'suffix', stat: 'str', text: '+# à Força', name: ['do Urso', 'do Urso'],
@@ -323,6 +342,30 @@ export const UNIQUES = [
       { stat: 'res_all', min: 8, max: 12 },
     ],
     flavour: 'Sempre cabe\nmais uma moeda.' },
+  { id: 'u_bell', base: 'w_mace2', name: 'Sino dos Enterrados', lvl: 14,
+    mods: [
+      { stat: 'phys_inc', min: 80, max: 110, local: true },
+      { stat: 'fire_flat', min: [5, 8], max: [12, 18], local: true },
+      { stat: 'str', min: 15, max: 25 },
+      { stat: 'life', min: 30, max: 45 },
+    ],
+    flavour: 'Toca sozinho quando\nalguém lá embaixo acorda.' },
+  { id: 'u_pack', base: 'w_bow', name: 'Olho da Matilha', lvl: 6,
+    mods: [
+      { stat: 'phys_inc', min: 55, max: 75, local: true },
+      { stat: 'aps_local', min: 12, max: 18, local: true },
+      { stat: 'dex', min: 12, max: 20 },
+      { stat: 'crit_multi', min: 15, max: 25 },
+    ],
+    flavour: 'Ele não mira.\nEle escolhe.' },
+  { id: 'u_wick', base: 'w_staff', name: 'Pavio do Fim', lvl: 6,
+    mods: [
+      { stat: 'fire_flat', min: [4, 6], max: [10, 14], local: true },
+      { stat: 'spell_g', min: 30, max: 45 },
+      { stat: 'mana', min: 25, max: 40 },
+      { stat: 'res_fire', min: 15, max: 25 },
+    ],
+    flavour: 'Quando apagar,\nacaba para todos.' },
 ];
 export const UNIQUE_BY_ID = Object.fromEntries(UNIQUES.map((u) => [u.id, u]));
 
@@ -344,6 +387,8 @@ export const RARE_NOUNS = {
   mace: ['Martelo', 'Clamor', 'Juízo', 'Estrondo'],
   axe2: ['Ceifa', 'Talho', 'Racha', 'Machadada'],
   bow: ['Arco', 'Corda', 'Canto', 'Asa', 'Suspiro'],
+  staff: ['Cajado', 'Bordão', 'Vigia', 'Coluna', 'Tocha'],
+  wand: ['Varinha', 'Agulha', 'Dedo', 'Tição', 'Lasca'],
   shield: ['Bastião', 'Muralha', 'Égide', 'Portão'],
   focus: ['Prisma', 'Vela', 'Lume', 'Olhar'],
 };

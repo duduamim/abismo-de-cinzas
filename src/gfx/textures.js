@@ -12,6 +12,11 @@ const FILES = [
   ...names('detalhes', 'bones skull rubble grass puddle mushroom snow blood candle crystal'),
   ...names('efeitos', 'portal chama_braseiro flecha esfera_ignea orbe_inimigo golpe_esmagador redemoinho brado nova_geada corrente_raios aviso_golpe feixe_loot anel_elite estados particulas_ar'),
   ...names('interface', 'moldura botoes espacos barras menu moedas minimapa cursores passivas_nos passivas_setores abertura'),
+  // arte das classes (docs/prompts-classes.md)
+  ...names('jogador', 'base_quebraferro base_rastreador base_brasario mao_cajado mao_varinha costas_aljava'),
+  ...names('efeitos', 'fenda_rubra chuva_flechas armadilha_disparo passo_sombra veu_cinzas projetil_magico'),
+  ...names('objetos', 'armadilha'),
+  ...names('interface', 'classe_quebraferro classe_rastreador classe_brasario classes_fundo classes_emblemas passivas_inicio'),
   ...BASES.map((b) => `itens/${b.id}.png`),
   ...UNIQUES.map((u) => `itens/unicos/${u.id}.png`),
 ];

@@ -3,7 +3,8 @@ import { iconSVG } from '../ui/icons.js';
 import { tex, itemTex } from './textures.js';
 import { HANDS } from './hands.js';
 import { Raster, ramp } from './raster.js';
-import { MODELS, PROPS, DECALS, FLAT, playerModel } from './models.js';
+import { MODELS, PROPS, DECALS, FLAT, playerModel, weapon, swing } from './models.js';
+import { HEROES } from '../data/classes.js';
 import { BASE_BY_ID } from '../data/items.js';
 
 export const ART = 24; // pixels de arte por tile
@@ -60,14 +61,16 @@ export function creatureSheet(type, tier = 'normal') {
 }
 
 // Aparência do personagem a partir do que ele veste
-export function lookOf(eq) {
+export function lookOf(eq, cls) {
   const b = (slot) => eq[slot] && BASE_BY_ID[eq[slot].base];
   const body = b('body'), helm = b('helmet'), gl = b('gloves'), bo = b('boots'), w = b('weapon'), off = b('offhand');
+  const hero = HEROES[cls];
   return {
+    cls, skin: hero?.skin[2], hair: hero?.hair,
     kind: body ? { plate: 'plate', robe: 'robe' }[body.icon] || 'vest' : 'vest', body: body?.tint || '#7a6450',
     head: helm ? { helm: 'helm', hood: 'hood', circlet: 'circlet' }[helm.icon] || 'hood' : null, helm: helm?.tint,
     gloves: gl?.tint, boots: bo?.tint || '#3a2c24',
-    weapon: w ? { sword: 'sword', axe: 'axe', mace: 'mace', bow: 'bow' }[w.icon] : null, weaponCol: w?.tint,
+    weapon: w ? { sword: 'sword', axe: 'axe', mace: 'mace', bow: 'bow', staff: 'staff', wand: 'wand' }[w.icon] : null, weaponCol: w?.tint,
     off: off ? (off.icon === 'focus' ? 'focus' : 'shield') : null, offCol: off?.tint,
     cape: eq.body?.rarity === 'unique' ? '#b8742a' : eq.body?.rarity === 'rare' ? '#8a2420' : '#5a3430',
   };
@@ -79,11 +82,16 @@ const LAYER = {
   body: { vest: 'armadura_gibao', plate: 'armadura_placas', robe: 'armadura_tunica' },
   head: { hood: 'cabeca_capuz', helm: 'cabeca_elmo', circlet: 'cabeca_tiara' },
   off: { shield: 'mao_escudo', focus: 'mao_foco' },
-  weapon: { sword: 'mao_espada', axe: 'mao_machado', mace: 'mao_maca', bow: 'mao_arco' },
+  weapon: { sword: 'mao_espada', axe: 'mao_machado', mace: 'mao_maca', bow: 'mao_arco', staff: 'mao_cajado', wand: 'mao_varinha' },
 };
 // cores do corpo base que mudam com botas e luvas, na ordem da rampa (sombra a luz)
 const BOOT = { '32,25,36': 0, '48,35,42': 1, '58,44,36': 2, '103,68,50': 3, '150,99,73': 4 };
 const SKIN = { '69,35,43': 0, '148,81,60': 1, '179,100,57': 1, '216,160,120': 2, '239,184,127': 4 };
+
+const HAIR = { '36,20,34': 0, '52,29,30': 1, '74,48,32': 2, '135,68,42': 3 };
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255, 255]; };
+// a pele de cada classe tem 4 tons, que correspondem aos tons 0, 1, 2 e 4 da rampa de luvas
+const skinTable = (hero) => (hero ? { ...SKIN, ...Object.fromEntries(hero.skin.map((h, i) => [rgb(h).slice(0, 3).join(), [0, 1, 2, 4][i]])) } : SKIN);
 
 // troca os cinzas neutros da peça pela rampa da cor do item
 function tintLayer(img, color) {
@@ -98,41 +106,58 @@ function tintLayer(img, color) {
   x.putImageData(d, 0, 0);
   return c;
 }
-function tintBase(img, L) {
+// own: a folha já é da classe. Sem ela, o corpo comum recebe a pele e o cabelo da classe.
+function tintBase(img, L, own) {
   const c = canvas(img.width, img.height), x = c.getContext('2d'), boots = ramp(L.boots), gloves = L.gloves && ramp(L.gloves);
   x.drawImage(img, 0, 0);
   const d = x.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width;
   const swap = (px, py, table, R) => { const i = (py * W + px) * 4, k = p[i + 3] ? table[`${p[i]},${p[i + 1]},${p[i + 2]}`] : undefined; if (k !== undefined) p.set(R[k], i); };
+  const hero = HEROES[L.cls], skins = skinTable(hero), hairR = hero && ramp(hero.hair), sk = hero && hero.skin.map(rgb), skinR = sk && [sk[0], sk[1], sk[2], sk[3], sk[3]];
   HANDS.forEach(([ax, ay, bx, by], f) => {
     const cx = (f % COLS) * 62, cy = Math.floor(f / COLS) * 56;
     if (L.boots !== '#3a2c24') for (let y = 42; y < 54; y++) for (let u = 0; u < 62; u++) swap(cx + u, cy + y, BOOT, boots);
-    if (gloves) for (const [hx, hy] of [[ax, ay], [bx, by]]) for (let y = -3; y <= 3; y++) for (let u = -3; u <= 3; u++) swap(cx + hx + u, cy + hy + y, SKIN, gloves);
+    if (gloves) for (const [hx, hy] of [[ax, ay], [bx, by]]) for (let y = -3; y <= 3; y++) for (let u = -3; u <= 3; u++) swap(cx + hx + u, cy + hy + y, skins, gloves);
+    if (own || !hero) return;
+    for (let y = 0; y < 56; y++) for (let u = 0; u < 62; u++) { swap(cx + u, cy + y, SKIN, skinR); if (y < 30) swap(cx + u, cy + y, HAIR, hairR); }
   });
   x.putImageData(d, 0, 0);
   return c;
 }
+// cajado e varinha desenhados por código na mão de cada quadro, enquanto o PNG não existe
+function codeWeapon(kind, color, w, h) {
+  const c = canvas(w, h), x = c.getContext('2d');
+  HANDS.forEach(([hx, hy], f) => {
+    const i = f % COLS, at = i >= IDLE + WALK ? (i - IDLE - WALK + 0.5) / ATK : null, r = new Raster(62, 56, 28, 51);
+    weapon(r, kind, hx - 28, hy - 51, swing({ at }, kind === 'staff' ? -1.45 : -1), color);
+    r.blit(x, i * 62, Math.floor(f / COLS) * 56);
+  });
+  return c;
+}
 // null se faltar qualquer peça: aí o personagem inteiro volta ao modelo por código
 function playerPng(L) {
-  const base = tex('jogador/base');
+  const own = tex('jogador/base_' + L.cls), base = own || tex('jogador/base');
   if (!base) return null;
   const parts = { cape: ['cabeca_capa', L.cape], body: [LAYER.body[L.kind], L.body], head: [LAYER.head[L.head], L.helm], off: [LAYER.off[L.off], L.offCol], weapon: [LAYER.weapon[L.weapon], L.weaponCol] };
-  const art = { base: tintBase(base, L) };
+  const art = { base: tintBase(base, L, !!own) };
   for (const [k, [file, color]] of Object.entries(parts)) {
     if (!file) continue;
     const t = tex('jogador/' + file);
+    if (!t && (L.weapon === 'staff' || L.weapon === 'wand') && k === 'weapon') { art[k] = codeWeapon(L.weapon, color, base.width, base.height); continue; }
     if (!t) return null;
     art[k] = tintLayer(t, color);
   }
+  const quiver = L.weapon === 'bow' && tex('jogador/costas_aljava');
+  if (quiver) art.quiver = tintLayer(quiver, '#6b4e36');
   const img = canvas(base.width, base.height), x = img.getContext('2d'), h = base.height / 2;
-  [['cape', 'base', 'body', 'head', 'off', 'weapon'], ['base', 'body', 'cape', 'head', 'off', 'weapon']].forEach((order, row) => {
+  [['cape', 'base', 'body', 'quiver', 'head', 'off', 'weapon'], ['base', 'body', 'cape', 'quiver', 'head', 'off', 'weapon']].forEach((order, row) => {
     for (const k of order) if (art[k]) x.drawImage(art[k], 0, row * h, base.width, h, 0, row * h, base.width, h);
   });
   return pngSheet(img);
 }
 let pKey = '', pSheet = null;
-export function playerSheet(eq) {
-  const key = ['body', 'helmet', 'gloves', 'boots', 'weapon', 'offhand'].map((k) => eq[k]?.base || '').join() + (eq.body?.rarity || '');
-  if (key !== pKey) { pKey = key; const L = lookOf(eq); pSheet = playerPng(L) || buildSheet(playerModel(L), 1); }
+export function playerSheet(eq, cls) {
+  const key = cls + ['body', 'helmet', 'gloves', 'boots', 'weapon', 'offhand'].map((k) => eq[k]?.base || '').join() + (eq.body?.rarity || '');
+  if (key !== pKey) { pKey = key; const L = lookOf(eq, cls); pSheet = playerPng(L) || buildSheet(playerModel(L), 1); }
   return pSheet;
 }
 
