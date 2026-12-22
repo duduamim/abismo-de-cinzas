@@ -10,7 +10,7 @@ function gait(P) {
   return { sw: Math.sin(a), l: Math.max(0, Math.cos(a)) * 2.4, r: Math.max(0, -Math.cos(a)) * 2.4, bob: -Math.abs(Math.sin(a)) * 1.2 };
 }
 // Ângulo do braço da arma: prepara para trás e golpeia
-function swing(P, idle = -1.15) {
+export function swing(P, idle = -1.15) {
   if (P.at == null) return idle;
   const t = P.at;
   return t < 0.35 ? idle - (t / 0.35) * 1.2 : t < 0.65 ? idle - 1.2 + ((t - 0.35) / 0.3) * 3.1 : idle + 1.9 - ((t - 0.65) / 0.35) * 1.9;
@@ -35,7 +35,8 @@ export function weapon(r, kind, x, y, a, col = '#b8bcc8', P = {}) {
   if (kind === 'sword') { cap(-3, 0, 1, 0, 0.8, 0.8, '#5a3a20'); cap(3, 0, 17, 0, 1.7, 0.7, col); r.line(...at(4), ...at(14), '#f4f8ff'); cap(2, -3, 2, 3, 0.9, 0.9, '#c8983a'); }
   if (kind === 'axe') { cap(-6, 0, 16, 0, 0.9, 0.9, '#6a4526'); r.ell(...at(12, 3.6), 3.6, 5, col, a); r.ell(...at(12, -2.6), 2.2, 3.2, col, a); }
   if (kind === 'mace') { cap(-3, 0, 11, 0, 0.9, 0.9, '#5a3a20'); r.ell(...at(13), 3.8, 3.8, col); for (const [d, o] of [[17, 0], [13, 4], [13, -4], [15.6, 3], [15.6, -3]]) r.px(...at(d, o), '#e8ecf4'); }
-  if (kind === 'staff') { cap(-12, 0, 13, 0, 0.9, 0.8, '#4a3020'); r.ell(...at(15), 2.4, 2.4, col); r.px(...at(15), '#fff0c0'); }
+  if (kind === 'staff') { cap(-12, 0, 13, 0, 0.9, 0.8, '#5a3c26'); cap(12, -2.4, 16, -3, 0.7, 0.6, col); cap(12, 2.4, 16, 3, 0.7, 0.6, col); cap(11, 0, 13, 0, 1.6, 1.8, col); r.ell(...at(15.6), 2.2, 2.2, '#ff8a3c'); r.px(...at(15.6), '#fff0c0'); }
+  if (kind === 'wand') { cap(-2, 0, 8, 0, 1, 0.6, col); r.ell(...at(9.5), 1.7, 1.7, '#9cc4ff'); r.px(...at(9.5), '#ffffff'); }
   if (kind === 'bow') {
     let p = null;
     for (let i = -6; i <= 6; i++) { const t = i / 6, q = at(4.5 - t * t * 5.5, t * 11); if (p) r.cap(...p, ...q, 1, 1, col); p = q; }
@@ -49,8 +50,8 @@ export function weapon(r, kind, x, y, a, col = '#b8bcc8', P = {}) {
 export function playerModel(L) {
   return (r, P) => {
     const g = gait(P), b = g.bob, ranged = L.weapon === 'bow';
-    const a = ranged ? 0 : swing(P);
-    const skin = '#d8a078', cape = L.cape || '#8a2420';
+    const a = ranged ? 0 : swing(P, L.weapon === 'staff' ? -1.45 : -1.15);
+    const skin = L.skin || '#d8a078', hair = L.hair || '#4a3020', cape = L.cape || '#8a2420';
     const capeSway = g.sw * 1.6 + (P.ph != null ? -2 : 0);
     const drawCape = () => r.poly([[-4.5, -22 + b], [4, -22 + b], [5.5, -8 + b], [4 + capeSway * 0.4, -3], [-8 + capeSway, -2.5], [-6.5, -12 + b]], cape, 1.6);
     if (!P.back) drawCape();
@@ -90,8 +91,8 @@ export function playerModel(L) {
       r.cap(hx - 3.5, hy - 4, hx + 1, hy - 5.6, 0.9, 1.2, cape);
     } else {
       r.ell(hx, hy, 4.2, 4.5, skin);
-      r.ell(hx - 0.8, hy - 1.8, 4.5, 3.4, '#4a3020');
-      if (P.back) r.ell(hx - 0.2, hy, 4.3, 4.4, '#4a3020');
+      r.ell(hx - 0.8, hy - 1.8, 4.5, 3.4, hair);
+      if (P.back) r.ell(hx - 0.2, hy, 4.3, 4.4, hair);
       else { r.ell(hx + 1.2, hy + 1, 2.9, 2.8, skin); r.px(hx + 0.4, hy + 0.2, dark); r.px(hx + 3, hy + 0.2, dark); r.line(hx + 0.4, hy + 3.4, hx + 2.6, hy + 3.4, '#6a4030'); }
       if (L.head === 'circlet') { r.cap(hx - 3.6, hy - 1.8, hx + 3.8, hy - 1.8, 0.8, 0.8, L.helm); if (!P.back) r.px(hx + 1.6, hy - 2.4, '#ff6a5a'); }
     }

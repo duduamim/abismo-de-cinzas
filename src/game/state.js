@@ -4,6 +4,8 @@ import { makeItem, itemProps, getBase, vendorPrice } from './itemgen.js';
 import { BAL } from './balance.js';
 import { passiveStats, NODE_BY_ID, canAllocate, canRefund, RESPEC_GOLD } from '../data/passives.js';
 
+import { HEROES } from '../data/classes.js';
+
 export const INV_W = 12;
 export const INV_H = 8;
 export const STASH_W = 12;
@@ -41,8 +43,8 @@ export const state = freshState();
 
 function freshState() {
   return {
-    version: 2,
-    player: { level: 1, xp: 0, gold: 0, gems: 0, life: 1, es: 0, mana: 0, name: 'Exilado' },
+    version: 3,
+    player: { level: 1, xp: 0, gold: 0, gems: 0, life: 1, es: 0, mana: 0, name: 'Exilado', cls: null },
     inventory: [],
     equipment: {},
     stash: defaultStash(),
@@ -57,16 +59,17 @@ function freshState() {
   };
 }
 
-export function newCharacter() {
+// Sem `cls`, monta um personagem provisório até o jogador escolher a classe (não é salvo)
+export function newCharacter(cls = null) {
   Object.assign(state, freshState());
-  state.equipment.weapon = makeItem('w_sword', 'normal', 1);
-  state.equipment.body = makeItem('b_doublet', 'normal', 1);
+  const hero = HEROES[cls || 'quebraferro'];
+  state.player.cls = cls;
+  if (cls) state.player.name = hero.name;
+  for (const [slot, id] of Object.entries(hero.equip)) state.equipment[slot] = makeItem(id, 'normal', 1);
   state.equipment.flask1 = makeItem('fl_small', 'normal', 1);
-  state.equipment.skill1 = makeItem('gem_heavy', 'gem', 1);
   const f = makeItem('c_frag', 'currency', 1); f.stack = 3;
   addToInventory(f);
-  addToInventory(makeItem('h_hood', 'normal', 1));
-  addToInventory(makeItem('gem_fire', 'gem', 1));
+  for (const id of hero.bag) addToInventory(makeItem(id, 'normal', 1));
   markDirty();
   const s = getStats();
   state.player.life = s.life;
@@ -208,6 +211,9 @@ export function sellOverflow() {
 }
 
 // ---------- Atributos ----------
+// Estilo de luta que a arma impõe: 'melee', 'bow' ou 'magic'
+export const weaponStyle = (it) => { const c = it && CLASSES[getBase(it).cls]; return c?.magic ? 'magic' : c?.ranged ? 'bow' : 'melee'; };
+
 let dirty = true;
 let cached = null;
 export const markDirty = () => { dirty = true; };
@@ -244,7 +250,7 @@ export function getStats() {
   s.manaRegen = 2 + s.mana * 0.035;
   s.armour = Math.round(armour * inc('armour_g'));
   s.evasion = Math.round(evasion * (1 + dex * 0.002) * inc('evasion_g'));
-  s.es = Math.round(es * (1 + int * 0.002) * inc('es_g'));
+  s.es = Math.round((es * (1 + int * 0.002) + (state.player.cls === 'brasario' ? s.mana * BAL.hero.manaShield / 100 : 0)) * inc('es_g'));
   s.acc = Math.round(40 + lvl * 4 + dex * 2 + (g.acc || 0));
   const ra = g.res_all || 0;
   s.res_fire = Math.min(75, (g.res_fire || 0) + ra);
@@ -262,9 +268,11 @@ export function getStats() {
   s.manaCost = 1 + (g.mana_cost || 0) / 100;
   s.spellInc = int * 0.4 + (g.spell_g || 0); // % de dano de magia vindo da inteligência
 
+  s.style = weaponStyle(state.equipment.weapon);
   const w = weapon || { phys: [2, 6], aps: 1.2, crit: 5, range: 1.4 };
   const ap = g.attack_phys || [0, 0];
-  const strBonus = (1 + str * 0.002) * (1 + (lvl - 1) * 0.04) * inc('phys_g'); // força e nível aumentam o dano físico
+  // nível e força aumentam o dano físico; em cajados e varinhas vale o dano mágico
+  const strBonus = (1 + (lvl - 1) * 0.04) * (s.style === 'magic' ? 1 + s.spellInc / 100 : (1 + str * 0.002) * inc('phys_g'));
   s.phys = [Math.round((w.phys[0] + ap[0]) * strBonus), Math.round((w.phys[1] + ap[1]) * strBonus)];
   const el = (r) => (r ? [Math.round(r[0] * inc('ele_g')), Math.round(r[1] * inc('ele_g'))] : null);
   s.fire = el(w.fire); s.cold = el(w.cold); s.light = el(w.light);
@@ -274,6 +282,9 @@ export function getStats() {
   s.spellCrit = Math.round(6 * (1 + (g.crit || 0) / 100) * 100) / 100;
   s.range = w.range || 1.4;
   s.ranged = s.range > 3;
+  // elemento do projétil mágico: o dano elemental mais forte da arma, ou o da base
+  s.bolt = weapon && getBase(state.equipment.weapon).weapon.bolt || 'fire';
+  if (w.fire || w.cold || w.light) s.bolt = ['fire', 'cold', 'light'].sort((a, b) => (w[b]?.[1] || 0) - (w[a]?.[1] || 0))[0];
   const avg = (r) => (r ? (r[0] + r[1]) / 2 : 0);
   const hit = avg(s.phys) + avg(s.fire) + avg(s.cold) + avg(s.light);
   s.dps = Math.round(hit * s.aps * (1 + (s.crit / 100) * (s.critMulti / 100 - 1)) * 10) / 10;
@@ -284,8 +295,9 @@ export function getStats() {
 
 // ---------- Árvore de passivas ----------
 export const passivePoints = () => state.player.level - 1 - state.passives.length;
+export const canTake = (id) => canAllocate(state.passives, id, HEROES[state.player.cls]?.sector);
 export function allocate(id) {
-  if (passivePoints() <= 0 || !canAllocate(state.passives, id)) return false;
+  if (passivePoints() <= 0 || !canTake(id)) return false;
   state.passives.push(id); markDirty();
   return true;
 }
@@ -306,14 +318,13 @@ export function power() {
   const ehp = (s.life + s.es) * (1 + def / (400 + def)) * (1 + res) * (1 + s.regen / s.life * 4);
   return Math.sqrt(Math.max(1, s.dps)) * Math.sqrt(ehp) * (1 + s.ms / 1000);
 }
-const isRanged = (it) => (getBase(it).weapon?.range || 0) > 3;
 // Melhor espaço para o item e quanto o poder muda (em %). null = não dá para equipar
 export function upgradeInfo(item) {
   const base = getBase(item), c = CLASSES[base.cls], eq = state.equipment;
   if (!c.slots.length || base.cls === 'gem' || base.cls === 'flask' || base.lvl > state.player.level) return null;
   const twoH = eq.weapon && CLASSES[getBase(eq.weapon).cls].twoHanded;
   if (c.slots[0] === 'offhand' && twoH) return null;
-  if (base.weapon && eq.weapon && isRanged(item) !== isRanged(eq.weapon)) return null; // não troca de estilo de luta
+  if (base.weapon && eq.weapon && weaponStyle(item) !== weaponStyle(eq.weapon)) return null; // não troca de estilo de luta
   const before = power();
   let best = null;
   for (const slot of c.slots) {
@@ -364,6 +375,7 @@ export function isVip() { return Date.now() < state.boosts.vipUntil; }
 
 // ---------- Save ----------
 export function save() {
+  if (!state.player.cls) return; // ainda na escolha de classe
   state.lastSeen = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { console.warn('save falhou', e); }
 }
@@ -391,8 +403,10 @@ export function load() {
     // saves antigos (v1) ganham a gema inicial
     if ((data.version || 1) < 2) {
       if (!state.equipment.skill1) state.equipment.skill1 = makeItem('gem_heavy', 'gem', 1);
-      state.version = 2;
     }
+    // quem jogava antes das classes vira Quebra-Ferro e mantém nível, itens e passivas
+    if (!HEROES[state.player.cls]) { state.player.cls = 'quebraferro'; state.player.name = HEROES.quebraferro.name; }
+    state.version = 3;
     state.passives = (state.passives || []).filter((id) => NODE_BY_ID[id]).slice(0, state.player.level - 1);
     markDirty();
     return true;

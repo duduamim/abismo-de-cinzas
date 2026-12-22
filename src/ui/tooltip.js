@@ -2,7 +2,7 @@
 import { CLASSES, UNIQUE_BY_ID } from '../data/items.js';
 import { getBase, itemProps, itemMods, implicitMods, totalsLines, itemDisplayName, vendorPrice, fmt } from '../game/itemgen.js';
 import { itemIcon } from './icons.js';
-import { SKILLS, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
+import { SKILLS, REQ_TEXT, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
 
 const el = document.createElement('div');
 el.id = 'tooltip';
@@ -29,7 +29,7 @@ export function tooltipHTML(item, opts = {}) {
     rows.push(`<div class="tt-dim">Custo: <span class="tt-w">${sk.mana(L)} de Mana</span></div>`);
     rows.push(`<div class="tt-dim">Recarga: <span class="tt-w">${sk.cd} s</span></div>`);
     if (sk.cast) rows.push(`<div class="tt-dim">Tempo de Conjuração: <span class="tt-w">${sk.cast} s</span></div>`);
-    if (sk.req) rows.push(`<div class="tt-dim">Requer: <span class="tt-w">${sk.req === 'bow' ? 'Arco' : 'Arma corpo a corpo'}</span></div>`);
+    if (sk.req) rows.push(`<div class="tt-dim">Requer: <span class="tt-w">${REQ_TEXT[sk.req]}</span></div>`);
     rows.push(sep);
     rows.push(`<div class="tt-gemdesc">${esc(sk.desc(L, sk))}</div>`);
     if (L < GEM_MAX_LEVEL) {
@@ -50,7 +50,7 @@ export function tooltipHTML(item, opts = {}) {
   } else {
     rows.push(`<div class="tt-dim">${cls.name}</div>`);
     if (base.weapon) {
-      rows.push(`<div class="tt-dim">Dano Físico: <span class="${p.physMod ? 'tt-mod' : 'tt-w'}">${range(p.phys)}</span></div>`);
+      rows.push(`<div class="tt-dim">${cls.magic ? 'Dano Mágico' : 'Dano Físico'}: <span class="${p.physMod ? 'tt-mod' : 'tt-w'}">${range(p.phys)}</span></div>`);
       if (p.fire) rows.push(`<div class="tt-dim">Dano de Fogo: <span class="tt-fire">${range(p.fire)}</span></div>`);
       if (p.cold) rows.push(`<div class="tt-dim">Dano de Gelo: <span class="tt-cold">${range(p.cold)}</span></div>`);
       if (p.light) rows.push(`<div class="tt-dim">Dano de Raio: <span class="tt-light">${range(p.light)}</span></div>`);
@@ -110,7 +110,7 @@ export function tooltipHTML(item, opts = {}) {
 
   // Rodapé com o número principal
   let foot = '';
-  if (base.weapon) foot = `DPS: ${p.dps.toFixed(1)} <span class="tt-foot-dim">(Físico ${p.pdps.toFixed(1)}${p.edps ? ` · Elemental ${p.edps.toFixed(1)}` : ''})</span>`;
+  if (base.weapon) foot = `DPS: ${p.dps.toFixed(1)} <span class="tt-foot-dim">(${cls.magic ? 'Mágico' : 'Físico'} ${p.pdps.toFixed(1)}${p.edps ? ` · Elemental ${p.edps.toFixed(1)}` : ''})</span>`;
   else if (p.armour != null) foot = `Armadura: ${p.armour}`;
   else if (p.evasion != null) foot = `Evasão: ${p.evasion}`;
   else if (p.es != null) foot = `Escudo de Energia: ${p.es}`;

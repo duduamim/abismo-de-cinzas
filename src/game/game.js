@@ -7,7 +7,7 @@ import {
 } from './state.js';
 import { rollEquipment, rollCurrency, rollGem, getBase, itemDisplayName, pick, rand, randInt } from './itemgen.js';
 import { RARITIES } from '../data/items.js';
-import { SKILLS, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
+import { SKILLS, skillFits, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
 import { BAL } from './balance.js';
 
 // ---------- Eventos simples para a UI ----------
@@ -63,6 +63,8 @@ export class Game {
     this.sessionGain = { xp: 0, gold: 0, orbs: 0, t: 0 };
     this.hazards = [];
     this.bolts = [];
+    this.traps = []; // armadilhas no chão
+    this.zones = []; // áreas que acertam em ondas (Chuva de Flechas)
   }
 
   // ---------- Mapa ----------
@@ -71,7 +73,7 @@ export class Game {
     this.inTown = false;
     this.town = null;
     this.wantTown = false;
-    this.enemies = []; this.loot = []; this.projectiles = []; this.effects = []; this.corpses = []; this.hazards = []; this.bolts = [];
+    this.enemies = []; this.loot = []; this.projectiles = []; this.effects = []; this.corpses = []; this.hazards = []; this.bolts = []; this.traps = []; this.zones = [];
     const lvl = state.area.level;
     this.world.generate(lvl);
     this.mapLevel = lvl;
@@ -97,7 +99,7 @@ export class Game {
     const first = !this.player;
     this.player = {
       x: r.cx, y: r.cy, path: null, target: null, atk: 0, think: 0, face: 0, cd: {}, castLock: 0,
-      dead: false, deadT: 0, lastHit: 99, heal: 0, healT: 0, lunge: 0, lootTarget: null, buffUntil: 0, buffDmg: 0, rollCd: 0, roll: null,
+      dead: false, deadT: 0, lastHit: 99, heal: 0, healT: 0, lunge: 0, lootTarget: null, buffUntil: 0, buffDmg: 0, veil: null, rollCd: 0, roll: null,
     };
     if (first) {
       state.player.life = Math.min(state.player.life || s.life, s.life);
@@ -195,11 +197,11 @@ export class Game {
       world: this.world.saveLevel(), enemies: this.enemies, loot: this.loot, corpses: this.corpses,
       portal: this.portal, boss: this.boss, portalOpen: this.portalOpen, px: p.x, py: p.y,
     };
-    this.enemies = []; this.loot = []; this.projectiles = []; this.effects = []; this.corpses = []; this.hazards = []; this.bolts = [];
+    this.enemies = []; this.loot = []; this.projectiles = []; this.effects = []; this.corpses = []; this.hazards = []; this.bolts = []; this.traps = []; this.zones = [];
     this.world.generateTown();
     this.inTown = true;
     this.buildTown();
-    Object.assign(p, { x: this.town.portal.x, y: this.town.portal.y - 1, path: null, target: null, lootTarget: null });
+    Object.assign(p, { x: this.town.portal.x, y: this.town.portal.y - 1, path: null, target: null, chase: null, lootTarget: null });
     this.townPhase = 'vendor';
     this.townWait = 0.6;
     this.world.updateFog(p.x, p.y, this.lightRadius(), true);
@@ -228,8 +230,8 @@ export class Game {
     const sv = this.saved;
     const p = this.player;
     this.world.restoreLevel(sv.world);
-    Object.assign(this, { enemies: sv.enemies, loot: sv.loot, corpses: sv.corpses, projectiles: [], effects: [], portal: sv.portal, boss: sv.boss, portalOpen: sv.portalOpen });
-    Object.assign(p, { x: sv.px, y: sv.py, path: null, target: null, lootTarget: null });
+    Object.assign(this, { enemies: sv.enemies, loot: sv.loot, corpses: sv.corpses, projectiles: [], effects: [], traps: [], zones: [], portal: sv.portal, boss: sv.boss, portalOpen: sv.portalOpen });
+    Object.assign(p, { x: sv.px, y: sv.py, path: null, target: null, chase: null, lootTarget: null });
     this.inTown = false;
     this.town = null;
     this.saved = null;
@@ -298,6 +300,7 @@ export class Game {
     this.updateProjectiles(dt);
     this.updateEffects(dt);
     this.updateHazards(dt);
+    this.updateGround(dt);
     this.updateLoot(dt);
     for (const f of this.floats) f.t += dt;
     this.floats = this.floats.filter((f) => f.t < 1.1);
@@ -356,6 +359,7 @@ export class Game {
     if (pl.life < s.life * 0.55 && p.healT <= 0) this.useFlask();
     for (const k of SKILL_SLOTS) if (p.cd[k] > 0) p.cd[k] -= dt;
     p.castLock = Math.max(0, p.castLock - dt);
+    if (p.veil && this.time >= p.veil.until) p.veil = null;
 
     p.think -= dt;
     if (p.think <= 0) { p.think = 0.2; if (this.inTown) this.decideTown(); else this.decide(); }
@@ -371,7 +375,7 @@ export class Game {
         if (inRange) {
           p.path = null;
           this.face(p, tgt.x, tgt.y);
-          if (p.atk <= 0) { p.atk = 1 / s.aps; this.playerAttack(tgt, s); }
+          if (p.atk <= 0) { p.atk = 1 / s.aps; this.playerAttack(tgt, s); } else if (pl.cls === 'rastreador' && s.ranged && p.castLock <= 0 && d < BAL.hero.kiteDist) this.backOff(p, tgt, dt);
         } else if (p.castLock <= 0) this.moveAlong(p, this.moveSpeed(), dt);
       }
     } else if (p.castLock <= 0) this.moveAlong(p, this.moveSpeed(), dt);
@@ -389,6 +393,35 @@ export class Game {
     }
     p.lunge = Math.max(0, p.lunge - dt * 4);
     p.flash = Math.max(0, (p.flash || 0) - dt);
+  }
+
+  // Rastreadora: anda para trás enquanto recarrega, desviando de paredes
+  backOff(p, from, dt) {
+    const a = Math.atan2(p.y - from.y, p.x - from.x), step = this.moveSpeed() * BAL.hero.kiteSpeed * dt;
+    for (const turn of [0, 0.6, -0.6, 1.2, -1.2]) {
+      const dx = Math.cos(a + turn), dy = Math.sin(a + turn);
+      // olha meio passo à frente para não encostar na parede
+      if (!this.world.isFloor(Math.round(p.x + dx * 0.5), Math.round(p.y + dy * 0.5)) || !this.world.isFloor(Math.round(p.x + dx * step), Math.round(p.y + dy * step))) continue;
+      p.x += dx * step; p.y += dy * step;
+      return;
+    }
+  }
+
+  // Passo de Sombra: o ponto alcançável mais longe dos inimigos, sem sair do alcance do alvo
+  shadowStep(tgt, s) {
+    const p = this.player, near = this.enemiesNear(p.x, p.y, 8);
+    let best = null, bs = 2.5;
+    for (let y = Math.round(p.y) - 4; y <= Math.round(p.y) + 4; y++) for (let x = Math.round(p.x) - 4; x <= Math.round(p.x) + 4; x++) {
+      if (!this.world.isFloor(x, y) || Math.hypot(x - tgt.x, y - tgt.y) > s.range - 0.5) continue;
+      const free = Math.min(...near.map((e) => Math.hypot(e.x - x, e.y - y)));
+      if (free > bs && this.world.los(p.x, p.y, x, y) && this.world.los(x, y, tgt.x, tgt.y)) { bs = free; best = [x, y]; }
+    }
+    if (!best) return false;
+    p.path = null;
+    p.roll = { sx: p.x, sy: p.y, x: best[0], y: best[1], t: 0, dur: 0.22, shadow: true };
+    this.effect(p.x, p.y, 1, '122,154,120', 'step', { dur: 0.5 });
+    this.effect(best[0], best[1], 1, '122,154,120', 'step', { dur: 0.5 });
+    return true;
   }
 
   startRoll(h) {
@@ -423,18 +456,27 @@ export class Game {
     if (best) {
       p.target = best;
       p.lootTarget = null;
+      p.chase = null;
       const inRange = bd <= s.range && (!s.ranged || this.world.los(p.x, p.y, best.x, best.y));
       if (!inRange) {
         const bx = Math.round(best.x), by = Math.round(best.y);
-        p.path = this.world.bfs(p.x, p.y, (x, y) => (s.ranged ? Math.hypot(x - best.x, y - best.y) <= s.range - 0.5 && this.world.los(x, y, best.x, best.y) : Math.abs(x - bx) <= 1 && Math.abs(y - by) <= 1), 3000);
+        p.path = this.world.bfs(p.x, p.y, (x, y) => (s.ranged && !(best.lost > 1) ? Math.hypot(x - best.x, y - best.y) <= s.range - 0.5 && this.world.los(x, y, best.x, best.y) : Math.abs(x - bx) <= 1 && Math.abs(y - by) <= 1), 3000);
+        if (p.path) { p.chase = best; p.exploring = false; }
       }
       return;
     }
     p.target = null;
+    // perdeu o inimigo de vista numa quina: termina o caminho até ele, senão fica indo e voltando
+    if (p.chase) {
+      if (p.chase.hp > 0 && p.path && p.path.length) return;
+      if (p.chase.hp > 0) p.chase.lost = (p.chase.lost || 0) + 1; // chegou e não viu: da próxima vez vai até encostar
+      p.chase = null;
+    }
     // 2) inventário cheio: volta ao acampamento (sem inimigos por perto)
     if (this.wantTown && this.townCooldown <= 0) { this.goToTown(); return; }
     // 3) loot desejado
-    if (p.lootTarget && this.loot.includes(p.lootTarget)) return;
+    // (a esquiva apaga o caminho: sem ele, escolhe de novo em vez de ficar parado)
+    if (p.lootTarget && this.loot.includes(p.lootTarget) && p.path && p.path.length) return;
     let lt = null, ld = 1e9;
     for (const l of this.loot) {
       if (!l.wanted || !this.world.isSeen(l.x, l.y)) continue;
@@ -483,8 +525,7 @@ export class Game {
       if ((p.cd[slot] || 0) > 0) continue;
       const cost = Math.round(sk.mana(L) * s.manaCost);
       if (state.player.mana < cost) continue;
-      if (sk.req === 'melee' && s.ranged) continue;
-      if (sk.req === 'bow' && !s.ranged) continue;
+      if (!skillFits(sk, s)) continue;
       let ok = false;
       switch (sk.type) {
         case 'melee_single': ok = d <= s.range + 0.4; break;
@@ -493,12 +534,17 @@ export class Game {
         case 'spell_chain':
         case 'spell_proj': ok = d <= sk.range && los; break;
         case 'spell_nova': ok = d <= sk.radius * 0.85; break;
+        case 'line': ok = d <= Math.min(sk.length, s.range + 2) && los; break;
+        case 'rain': ok = d <= s.range && los; break;
+        case 'trap': ok = d <= 5 && los && this.traps.filter((t) => !t.fired).length < sk.max; break;
+        case 'step': ok = d <= sk.near && this.shadowStep(tgt, s); break;
+        case 'veil': ok = !p.veil && d <= 6 && p.lastHit < 2; break;
         case 'buff': ok = d <= 7 && this.time >= p.buffUntil; break;
       }
       if (!ok) continue;
       state.player.mana -= cost;
       p.cd[slot] = sk.cd / s.cdr;
-      p.atk = sk.cast || 1 / s.aps;
+      p.atk = sk.type === 'step' ? 0.22 : sk.cast || 1 / s.aps;
       p.castLock = Math.min(p.atk, 0.5);
       this.castSkill(sk, L, tgt, s);
       return true;
@@ -508,7 +554,7 @@ export class Game {
 
   castSkill(sk, L, tgt, s) {
     const p = this.player;
-    p.lunge = 1;
+    if (sk.type !== 'step') p.lunge = 1;
     this.face(p, tgt.x, tgt.y);
     switch (sk.type) {
       case 'melee_single':
@@ -550,6 +596,35 @@ export class Game {
         this.effect(p.x, p.y, sk.radius, '140,210,255', 'nova');
         for (const e of this.enemiesNear(p.x, p.y, sk.radius)) this.spellHit(e, sk, L, s);
         break;
+      case 'line': {
+        const a = Math.atan2(tgt.y - p.y, tgt.x - p.x), cx = Math.cos(a), cy = Math.sin(a);
+        this.effect(p.x, p.y, sk.length, '255,90,50', 'rift', { rot: a, dur: 0.55, seed: Math.random() * 99 });
+        for (const e of this.enemiesNear(p.x, p.y, sk.length + 0.5)) {
+          const dx = e.x - p.x, dy = e.y - p.y, along = dx * cx + dy * cy;
+          if (along > -0.3 && Math.abs(dy * cx - dx * cy) <= sk.width && this.world.los(p.x, p.y, e.x, e.y)) this.hitEnemy(e, s, sk.mult(L));
+        }
+        break;
+      }
+      case 'rain':
+        this.zones.push({ x: tgt.x, y: tgt.y, r: sk.radius, t: 0, gap: 0.3, left: sk.waves, mult: sk.mult(L) });
+        this.effect(tgt.x, tgt.y, sk.radius, '184,240,160', 'rain', { dur: 0.3 * sk.waves + 0.25, seed: Math.random() * 99 });
+        break;
+      case 'trap': {
+        // entre os dois, para o inimigo pisar no caminho
+        const d = Math.hypot(tgt.x - p.x, tgt.y - p.y) || 1, k = Math.min(1.2, d * 0.5) / d;
+        let x = p.x + (tgt.x - p.x) * k, y = p.y + (tgt.y - p.y) * k;
+        if (!this.world.isFloor(Math.round(x), Math.round(y))) { x = p.x; y = p.y; }
+        this.traps.push({ x, y, r: sk.radius, t: 0, life: sk.life, mult: sk.mult(L), fired: false });
+        break;
+      }
+      case 'step':
+        if (this.time >= p.buffUntil || p.buffDmg <= sk.buff(L)) { p.buffUntil = this.time + sk.dur; p.buffDmg = sk.buff(L); }
+        break;
+      case 'veil': {
+        const hp = Math.round(sk.absorb(L) * (1 + s.spellInc / 200));
+        p.veil = { hp, max: hp, until: this.time + sk.dur };
+        break;
+      }
       case 'buff':
         p.buffUntil = this.time + sk.dur;
         p.buffDmg = sk.buff(L);
@@ -563,8 +638,8 @@ export class Game {
     return this.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - x, e.y - y) <= r);
   }
 
-  effect(x, y, radius, rgb, kind) {
-    this.effects.push({ x, y, r: radius, rgb, kind, t: 0, dur: 0.35 });
+  effect(x, y, radius, rgb, kind, more) {
+    this.effects.push({ x, y, r: radius, rgb, kind, t: 0, dur: 0.35, ...more });
   }
 
   updateEffects(dt) {
@@ -590,6 +665,28 @@ export class Game {
     this.hazards = this.hazards.filter((h) => !h.done);
   }
 
+  // Armadilhas armadas e áreas que acertam em ondas
+  updateGround(dt) {
+    const s = getStats();
+    for (const t of this.traps) {
+      t.t += dt;
+      if (t.fired) { if (t.t > 0.6) t.done = true; continue; }
+      if (t.t > t.life) { t.done = true; continue; }
+      if (t.t < 0.25 || !this.enemiesNear(t.x, t.y, 0.7).length) continue;
+      t.fired = true; t.t = 0;
+      this.effect(t.x, t.y, t.r, '184,240,160', 'trap');
+      for (const e of this.enemiesNear(t.x, t.y, t.r)) this.hitEnemy(e, s, t.mult);
+    }
+    this.traps = this.traps.filter((t) => !t.done);
+    for (const z of this.zones) {
+      z.t += dt;
+      if (z.t < z.gap) continue;
+      z.t -= z.gap; z.left--;
+      for (const e of this.enemiesNear(z.x, z.y, z.r)) this.hitEnemy(e, s, z.mult);
+    }
+    this.zones = this.zones.filter((z) => z.left > 0);
+  }
+
   playerAttack(tgt, s) {
     this.player.lunge = 1;
     if (s.ranged) this.shootArrow(tgt, 1);
@@ -598,14 +695,14 @@ export class Game {
 
   shootArrow(tgt, mult) {
     const p = this.player;
-    this.projectiles.push({ x: p.x, y: p.y, target: tgt, speed: 16, from: 'player', kind: 'arrow', mult });
+    this.projectiles.push({ x: p.x, y: p.y, target: tgt, speed: 16, from: 'player', kind: getStats().style === 'magic' ? 'magic' : 'arrow', bolt: getStats().bolt, mult });
   }
 
   hitEnemy(e, s, mult = 1) {
     if (e.hp <= 0) return;
     const roll = (r) => (r ? randInt(r[0], r[1]) : 0);
     const hitChance = Math.min(1, Math.max(0.6, (s.acc * 1.2) / (s.acc + (20 + e.lvl * 10) * 0.35)));
-    if (Math.random() > hitChance) { this.float(e.x, e.y, 'Errou', '#9a9a9a', 13); return; }
+    if (s.style !== 'magic' && Math.random() > hitChance) { this.float(e.x, e.y, 'Errou', '#9a9a9a', 13); return; }
     const buff = this.time < this.player.buffUntil ? 1 + this.player.buffDmg / 100 : 1;
     const part = { fire: roll(s.fire), cold: roll(s.cold), light: roll(s.light) };
     let dmg = (roll(s.phys) + part.fire + part.cold + part.light) * mult * buff;
@@ -743,8 +840,15 @@ export class Game {
     else if (type === 'cold') dmg *= 1 - s.res_cold / 100;
     else if (type === 'light') dmg *= 1 - s.res_light / 100;
     else if (type === 'chaos') dmg *= 1 - s.res_chaos / 100;
+    if (pl.cls === 'quebraferro') dmg *= 1 - Math.min(BAL.hero.guardMax, BAL.hero.guardPer * this.enemiesNear(p.x, p.y, BAL.hero.guardRadius).length) / 100;
     dmg = Math.max(1, Math.round(dmg));
     p.lastHit = 0;
+    if (p.veil) {
+      const a = Math.min(p.veil.hp, dmg);
+      p.veil.hp -= a; dmg -= a;
+      if (p.veil.hp <= 0) { p.veil = null; this.effect(p.x, p.y, 1, '156,196,255', 'veilbreak', { dur: 0.45 }); }
+      if (dmg <= 0) { this.float(p.x, p.y, 'Absorvido', '#9cc4ff', 13); return; }
+    }
     const absorbed = Math.min(pl.es, dmg);
     pl.es -= absorbed;
     pl.life -= dmg - absorbed;
@@ -775,8 +879,9 @@ export class Game {
     const p = this.player;
     const s = getStats();
     const r = this.world.startRoom;
-    Object.assign(p, { x: r.cx, y: r.cy, dead: false, deadT: 0, path: null, target: null, healT: 0, cd: {}, roll: null });
-    this.hazards = [];
+    Object.assign(p, { x: r.cx, y: r.cy, dead: false, deadT: 0, path: null, target: null, chase: null, healT: 0, cd: {}, roll: null });
+    this.hazards = []; this.traps = []; this.zones = [];
+    p.veil = null;
     state.player.life = s.life; state.player.es = s.es; state.player.mana = s.mana;
     for (const e of this.enemies) { if (e.hp > 0) { e.aggro = false; e.path = null; e.hp = e.maxHp; } }
     log('Você renasceu no início da área.', '#c0c0c0');
@@ -846,7 +951,8 @@ export class Game {
     this.damagePlayer(dmg, e.def.dmgType || 'phys', e, evadable);
     for (const m of e.mods) {
       if (m.extra) this.damagePlayer(dmg * 0.35, m.extra, e, false);
-      if (m.leech) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * m.leech);
+      // o roubo de vida soma no máximo uma vida inteira por luta, senão alguns combates não terminam
+      if (m.leech && (e.leeched || 0) < 1) { e.leeched = (e.leeched || 0) + m.leech; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * m.leech); }
     }
   }
 

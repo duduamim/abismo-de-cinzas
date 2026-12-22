@@ -91,7 +91,7 @@ input[type=checkbox], input[type=range] { accent-color: var(--ember); }
 #portrait { width: 96px; height: 96px; flex-shrink: 0; background: #0f0c0b; border: 2px solid var(--void); box-shadow: 0 0 0 2px var(--iron-hi); image-rendering: pixelated; }
 .vitals { flex: 1; max-width: 300px; min-width: 0; }
 .who { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; white-space: nowrap; }
-#pf-name { font: 30px/30px var(--title); color: #efe4cd; overflow: hidden; text-overflow: ellipsis; } #pf-lvl { color: var(--dim); }
+#pf-name { font-size: 30px; line-height: 30px; font-weight: 400; color: #efe4cd; overflow: hidden; text-overflow: ellipsis; } #pf-lvl { color: var(--dim); }
 .bar { position: relative; height: 26px; margin-bottom: 4px; background: #0f0c0b; border: 2px solid var(--void); box-shadow: inset 0 0 0 2px #2b221d; }
 .bar i { display: block; height: 100%; }
 .bar span { position: absolute; left: 8px; top: -1px; color: #fff; text-shadow: 2px 2px rgba(0,0,0,.75); }
@@ -330,3 +330,23 @@ button.on small { color: #e0a878; }
 .intro-art { position: relative; margin: 6px 0 12px; }
 .intro-art img { display: block; width: 100%; height: min(360px, 42vh); object-fit: cover; object-position: 50% 60%; image-rendering: pixelated; }
 .intro-art h2 { position: absolute; inset: 14px 0 auto; margin: 0; text-align: center; font-size: 72px; line-height: 72px; text-shadow: 4px 4px #000; }
+
+/* ---------- Escolha de classe ---------- */
+.modal-box.pick { width: 820px; }
+.pick h2 { text-align: center; }
+/* os nichos do fundo ficam em 20%, 50% e 80% da largura, com a base em 300 de 360 */
+.pick-stage { position: relative; aspect-ratio: 16 / 9; max-height: 52vh; margin: 0 auto; display: flex; padding: 0 5%; background: #0d0a09 center / 100% 100% no-repeat; background-image: linear-gradient(#0d0a09, #1c1512 82%, #2c211b 82%, #171210); image-rendering: pixelated; overflow: hidden; }
+.modal-box.pick .pick-stage button { all: unset; border-image: none !important; position: relative; flex: 1; cursor: inherit; filter: brightness(.42) saturate(.6); }
+.modal-box.pick .pick-stage button:hover { filter: brightness(.75); }
+.modal-box.pick .pick-stage button[aria-checked=true] { filter: none; }
+.pick .pick-stage button:focus-visible b { outline: 2px solid var(--ember); outline-offset: 2px; }
+.pick-stage canvas { position: absolute; left: 50%; bottom: 13.3%; height: 71%; transform: translateX(-50%); image-rendering: pixelated; }
+.pick-stage b { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; white-space: nowrap; font-size: 30px; line-height: 30px; font-weight: 400; color: #efe4cd; text-shadow: 2px 2px #000; }
+.pick-stage button[aria-checked=true] b { color: var(--ember); }
+.pick-info { min-height: 176px; margin-top: 12px; }
+.pick-info .pick-who { margin: 0 0 8px; color: #efe4cd; }
+.pick-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; } .pick-info dt { color: var(--dim); } .pick-info dd { margin: 0; }
+.pick-gems { display: flex; flex-wrap: wrap; gap: 2px 14px; } .pick-gems span { display: inline-flex; align-items: center; gap: 4px; } .pick-gems .icon { width: 20px; height: 20px; }
+.pick-note { color: var(--dim); } .pick-emblem { float: right; width: 96px; height: 96px; image-rendering: pixelated; }
+.cs-note { margin: 2px 0 6px; }
+@media (max-width: 600px) { .pick-stage b { font-size: 20px; line-height: 20px; } .pick-stage button[aria-checked=false] b { opacity: 0; } /* os três nomes não cabem lado a lado */ .pick-info dl { grid-template-columns: 1fr; gap: 0; } .pick-info dd { margin-bottom: 6px; } }

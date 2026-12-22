@@ -1,6 +1,8 @@
 // Simulador de balanceamento: roda a lógica real do jogo sem navegador.
-// Uso: node tools/sim.mjs [horas=6] [seed-runs=1]
+// Uso: node tools/sim.mjs [horas=6]   CLASSE=rastreador escolhe a classe (quebraferro, rastreador, brasario)
 // Um "jogador automático" equipa o melhor equipamento e as gemas a cada mapa.
+// SEED=7 repete a mesma partida
+if (process.env.SEED) { let r = +process.env.SEED >>> 0; Math.random = () => { r = (r + 0x6D2B79F5) >>> 0; let x = Math.imul(r ^ (r >>> 15), 1 | r); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 const noop = () => {};
 const ctxStub = new Proxy({}, { get: () => noop });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctxStub, addEventListener: noop, style: {} }) };
@@ -14,9 +16,12 @@ const { Game, bus } = await import('../src/game/game.js');
 const st = await import('../src/game/state.js');
 const { getBase } = await import('../src/game/itemgen.js');
 const { CLASSES } = await import('../src/data/items.js');
-const { SKILLS } = await import('../src/data/skills.js');
+const { SKILLS, skillFits } = await import('../src/data/skills.js');
 
-const { NODES, canAllocate } = await import('../src/data/passives.js');
+const { HEROES } = await import('../src/data/classes.js');
+const HERO = process.env.CLASSE || 'quebraferro';
+if (!HEROES[HERO]) throw new Error('CLASSE desconhecida: ' + HERO);
+const { NODES } = await import('../src/data/passives.js');
 // BAL='{"xpExp":2.6}' testa outros números sem editar o arquivo
 const { BAL } = await import('../src/game/balance.js');
 if (process.env.BAL) { const o = JSON.parse(process.env.BAL); Object.assign(BAL.drop, o.drop || {}); delete o.drop; Object.assign(BAL, o); }
@@ -26,7 +31,7 @@ const DT = 0.05;
 const world = Object.create(World.prototype);
 Object.assign(world, { zoom: 3, time: 0, camX: 0, camY: 0, radius: 8 });
 const game = new Game(world);
-st.newCharacter();
+st.newCharacter(HERO);
 game.startMap();
 
 function allItems() {
@@ -35,20 +40,21 @@ function allItems() {
   for (const t of st.state.stash.tabs) for (const it of t.items) out.push({ it, from: t.items });
   return out;
 }
-// ordem de passivas do jogador automático (guerreiro simples)
-const BUILD = ['str', 'sd', 'is', 'dex'].flatMap((k) => ['a0', 'a1', 'a2', 'b0', 'b1', 'b2', 'c0', 'c1', 'c2', 'x'].map((n) => `${k}_${n}`)).concat(NODES.filter((n) => n.kind !== 'keystone').map((n) => n.id));
+// ordem de passivas do jogador automático
+const BUILD = { quebraferro: ['str', 'sd', 'is', 'dex'], rastreador: ['dex', 'sd', 'di', 'str'], brasario: ['int', 'is', 'di', 'str'] }[HERO].flatMap((k) => ['a0', 'a1', 'a2', 'b0', 'b1', 'b2', 'c0', 'c1', 'c2', 'x'].map((n) => `${k}_${n}`)).concat(NODES.filter((n) => n.kind !== 'keystone').map((n) => n.id));
 if (process.env.SELLWORSE !== '0') st.state.settings.filter.sellWorse = true;
 function autoEquip() {
   st.equipBest();
-  while (st.passivePoints() > 0) { const id = BUILD.find((x) => canAllocate(st.state.passives, x)); if (!id || !st.allocate(id)) break; }
+  while (st.passivePoints() > 0) { const id = BUILD.find((x) => st.canTake(x)); if (!id || !st.allocate(id)) break; }
   // gemas: preenche os espaços vazios com as de maior nível compatíveis
   const s = st.getStats();
   for (const slot of st.SKILL_SLOTS) {
     if (st.state.equipment[slot]) continue;
     const ok = allItems().filter(({ it }) => getBase(it).cls === 'gem').filter(({ it }) => {
       const sk = SKILLS[getBase(it).skill];
-      return !(sk.req === 'bow' && !s.ranged) && !(sk.req === 'melee' && s.ranged)
-        && !st.SKILL_SLOTS.some((k) => st.state.equipment[k] && getBase(st.state.equipment[k]).skill === sk.id);
+      // o jogador automático usa só gemas do atributo da classe e não repete habilidade
+      return sk.attr === HEROES[HERO].attr && skillFits(sk, s)
+        && !st.SKILL_SLOTS.some((k) => st.state.equipment[k] && getBase(st.state.equipment[k]).skill === getBase(it).skill);
     }).sort((a, b) => b.it.level - a.it.level)[0];
     if (ok) { ok.from.splice(ok.from.indexOf(ok.it), 1); st.state.equipment[slot] = ok.it; }
   }
@@ -83,6 +89,13 @@ while (t < HOURS * 3600) {
       lootT: p.lootTarget && [p.lootTarget.x, p.lootTarget.y, p.lootTarget.wanted], castLock: p.castLock, atk: p.atk,
       portal: game.portal, portalOpen: game.portalOpen, explored: world.exploredPct(), boss: game.boss && [game.boss.x, game.boss.y, game.boss.hp],
       floorHere: world.isFloor(Math.round(p.x), Math.round(p.y)), alive: game.enemies.filter((e) => e.hp > 0).length });
+    // últimos passos do ciclo em que ele ficou preso
+    for (let k = 0; k < 60; k++) {
+      game.update(DT);
+      const e = p.target;
+      console.log(p.x.toFixed(2), p.y.toFixed(2), 'alvo', e ? `${e.type} ${e.x.toFixed(2)},${e.y.toFixed(2)} hp ${Math.round(e.hp)} visao ${world.los(p.x, p.y, e.x, e.y)}` : '-', 'fim', p.path && p.path[p.path.length - 1], 'explora', p.exploring, 'loot', !!p.lootTarget, 'atk', p.atk.toFixed(2));
+    }
+    process.exitCode = 1;
     break;
   }
   if (t >= nextReport) {
@@ -99,7 +112,8 @@ while (t < HOURS * 3600) {
   }
 }
 console.table(rows);
-console.log('mortes por inimigo', killers);
+console.log(HERO, 'mortes por inimigo', killers);
+if (process.env.GEAR) console.log(Object.entries(st.state.equipment).map(([k, i]) => `${k}: ${i.name || getBase(i).name} ${i.level || i.rarity}`).join('\n'), '\npassivas', st.state.passives.length, 'es', st.getStats().es, 'magia', Math.round(st.getStats().spellInc));
 if (process.env.DUMP) {
   const p0 = game.player;
   console.log('castLock', p0.castLock, 'atk', p0.atk, 'speed', game.moveSpeed(), 'ms', st.getStats().ms, 'path0', p0.path && p0.path.slice(0,3), 'think', p0.think, 'exploring', p0.exploring);

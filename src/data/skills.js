@@ -33,6 +33,36 @@ export const SKILLS = {
     arrows: (l) => 3 + Math.floor(l / 6), mult: (l) => 0.85 + 0.04 * (l - 1),
     desc: (l, s) => `Dispara ${s.arrows(l)} flechas em inimigos diferentes, cada uma com ${pct(s.mult(l))} do dano da arma.`,
   },
+  rift: {
+    name: 'Fenda Rubra', attr: 'str', tags: ['Ataque', 'Área', 'Corpo a corpo'], req: 'melee',
+    type: 'line', mana: (l) => 9 + Math.floor(l / 2), cd: 5, length: 5, width: 0.9,
+    mult: (l) => 1.35 + 0.06 * (l - 1),
+    desc: (l, s) => `Abre uma rachadura de ${s.length} metros em linha reta. Quem estiver sobre ela recebe ${pct(s.mult(l))} do dano da arma.`,
+  },
+  arrow_rain: {
+    name: 'Chuva de Flechas', attr: 'dex', tags: ['Ataque', 'Área', 'Arco'], req: 'bow',
+    type: 'rain', mana: (l) => 9 + Math.floor(l / 2), cd: 5, radius: 2.2, waves: 3,
+    mult: (l) => 0.55 + 0.025 * (l - 1),
+    desc: (l, s) => `Flechas caem ${s.waves} vezes num raio de ${s.radius} metros. Cada queda causa ${pct(s.mult(l))} do dano da arma.`,
+  },
+  spike_trap: {
+    name: 'Armadilha de Espinhos', attr: 'dex', tags: ['Ataque', 'Armadilha', 'Área'], req: null,
+    type: 'trap', mana: (l) => 7 + Math.floor(l / 3), cd: 5, radius: 1.7, max: 2, life: 12,
+    mult: (l) => 1.4 + 0.06 * (l - 1),
+    desc: (l, s) => `Deixa no chão uma armadilha que dispara quando um inimigo pisa e causa ${pct(s.mult(l))} do dano da arma num raio de ${s.radius} metros. Até ${s.max} ao mesmo tempo.`,
+  },
+  shadow_step: {
+    name: 'Passo de Sombra', attr: 'dex', tags: ['Movimento', 'Duração'], req: 'ranged',
+    type: 'step', mana: (l) => 8, cd: 7, near: 2, dur: 3,
+    buff: (l) => 15 + 2 * (l - 1),
+    desc: (l, s) => `Quando um inimigo encosta, recua num salto sem receber dano. Por ${s.dur} segundos, seus ataques causam ${s.buff(l)}% de dano a mais.`,
+  },
+  ash_veil: {
+    name: 'Véu de Cinzas', attr: 'int', tags: ['Magia', 'Proteção', 'Duração'], req: null,
+    type: 'veil', mana: (l) => 12 + Math.floor(l / 2), cd: 12, cast: 0.4, dur: 6,
+    absorb: (l) => Math.round(g(l, 32, 1.17)),
+    desc: (l, s) => `Uma redoma absorve até ${s.absorb(l)} de dano por ${s.dur} segundos. O dano mágico aumenta metade desse valor.`,
+  },
   fireball: {
     name: 'Esfera Ígnea', attr: 'int', tags: ['Magia', 'Fogo', 'Projétil', 'Área'], req: null,
     type: 'spell_proj', mana: (l) => 9 + Math.floor(l / 2), cd: 1.6, cast: 0.75, radius: 1.6, dmgType: 'fire', range: 7.5,
@@ -53,6 +83,10 @@ export const SKILLS = {
     desc: (l, s) => { const b = s.base(l); return `Libera uma onda de gelo ao seu redor, causando ${b[0]}-${b[1]} de Dano de Gelo num raio de ${s.radius} metros.`; },
   },
 };
+
+// A habilidade funciona com a arma equipada? s.style: 'melee', 'bow' ou 'magic'
+export const skillFits = (sk, s) => !sk.req || sk.req === s.style || (sk.req === 'ranged' && s.ranged);
+export const REQ_TEXT = { melee: 'Arma corpo a corpo', bow: 'Arco', ranged: 'Arma à distância' };
 
 const pct = (m) => `${Math.round(m * 100)}%`;
 export const ATTR_COLOR = { str: '#c84a3a', dex: '#3aa84a', int: '#3a6ad8' };

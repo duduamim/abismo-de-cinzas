@@ -32,6 +32,15 @@ const DRAW = {
     <path d="M24 6 C78 30 78 130 24 154" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="1"/>
     <line x1="24" y1="8" x2="24" y2="152" stroke="#d8d0b0" stroke-width="1.5"/>
     <rect x="52" y="70" width="10" height="20" rx="2" fill="#3a2a1a"/>`],
+  staff: (g, t) => ['0 0 80 160', `
+    <path d="M37 40 L43 40 L45 90 L42 156 L36 156 L38 90 Z" fill="#5a3c26" stroke="#222"/>
+    <path d="M40 52 C18 46 14 24 24 8 C24 24 30 34 40 36 C50 34 56 24 56 8 C66 24 62 46 40 52 Z" fill="url(#${g}m)" stroke="#222" stroke-width="1.5"/>
+    <circle cx="40" cy="20" r="10" fill="#ff8a3c" stroke="#222"/><circle cx="37" cy="17" r="3" fill="#fff0c0"/>
+    <path d="M35 96 L46 90 M35 106 L46 100" stroke="#c8983a" stroke-width="3"/>`],
+  wand: (g, t) => ['0 0 40 80', `
+    <path d="M17 26 L23 26 L24 74 L16 74 Z" fill="url(#${g}m)" stroke="#222"/>
+    <path d="M15 52 L25 48 M15 60 L25 56 M15 68 L25 64" stroke="#3a2a1a" stroke-width="3"/>
+    <path d="M20 3 L28 16 L20 29 L12 16 Z" fill="#9cc4ff" stroke="#222"/><path d="M20 6 L24 16 L20 18 Z" fill="#fff" fill-opacity=".6"/>`],
   hood: (g, t) => ['0 0 100 100', `
     <path d="M50 6 C20 8 12 40 14 62 C16 80 22 92 30 96 L70 96 C78 92 84 80 86 62 C88 40 80 8 50 6 Z" fill="url(#${g}m)" stroke="#1a1410" stroke-width="2"/>
     <path d="M50 30 C34 30 28 48 30 66 C32 80 40 86 50 86 C60 86 68 80 70 66 C72 48 66 30 50 30 Z" fill="#0a0806"/>
