@@ -2,6 +2,31 @@
 import { creatureSheet, playerSheet, propSprite, decalSprite, itemImage, visScale, FRAME } from './sprites.js';
 import { RARITIES, BASE_BY_ID } from '../data/items.js';
 import { state } from '../game/state.js';
+import { tex } from './textures.js';
+
+// Quadro de uma folha de efeito, centrado em (x, y). Devolve false se o PNG não existe.
+// Nas folhas sobre preto o contexto precisa estar em 'lighter': preto não soma luz.
+function fx(ctx, name, sx, sy, w, h, x, y, k, { alpha = 1, rot = 0, kx = k } = {}) {
+  const img = tex('efeitos/' + name);
+  if (!img) return false;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(Math.round(x), Math.round(y));
+  if (rot) ctx.rotate(rot);
+  ctx.drawImage(img, sx, sy, w, h, Math.round((-w * kx) / 2), Math.round((-h * k) / 2), Math.round(w * kx), Math.round(h * k));
+  ctx.restore();
+  return true;
+}
+const additive = (ctx, fn) => { const o = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; const ok = fn(); ctx.globalCompositeOperation = o; return ok; };
+const HAZARD = { phys: 0, fire: 1, cold: 2, light: 3, chaos: 4 };
+const ORB_ROW = { cultist: 0, wraith: 1, sentinel: 2 };
+const BEAM = { rare: 0, unique: 1, currency: 2, gem: 3 };
+const AIR = { swamp: 1, ice: 2, void: 3 };
+// efeitos de habilidade: arquivo, y da faixa, célula e quantos pixels de arte valem o raio (0: tamanho fixo)
+const BURST = {
+  impact: ['golpe_esmagador', 0, 48, 48, 0], slam: ['golpe_esmagador', 0, 48, 48, 22], whirl: ['redemoinho', 0, 128, 104, 62],
+  cry: ['brado', 0, 96, 80, 48], nova: ['nova_geada', 0, 144, 116, 72], blast: ['esfera_ignea', 24, 64, 64, 30],
+};
 
 const anim = new WeakMap(); // estado de animação por entidade
 function animOf(ent, dt) {
@@ -29,6 +54,7 @@ function drawSheet(ctx, sh, a, fx, fy, Z, opts = {}) {
   ctx.translate(Math.round(fx), Math.round(fy));
   if (opts.rot) ctx.rotate(opts.rot);
   if (a.flip) ctx.scale(-1, 1);
+  if (sh.k) Z *= sh.k;
   const put = (img, al) => { ctx.globalAlpha = al; ctx.drawImage(img, col * fw, row * fh, fw, fh, -ox * Z, -oy * Z, fw * Z, fh * Z); };
   const al = opts.alpha ?? 1;
   put(sh.img, al);
@@ -66,8 +92,10 @@ export function drawFloorLayer(ctx, world, game, ox, oy, T, Z) {
   // golpes carregados: círculo de aviso que se enche até cair
   for (const h of game.hazards || []) {
     const [hx, hy] = center(ox, oy, T, h.x, h.y), k = Math.min(1, h.t / h.dur), R = h.r * T;
-    ctx.fillStyle = `rgba(${h.rgb},.16)`; ctx.beginPath(); ctx.ellipse(hx, hy + T * 0.2, R, R * 0.8, 0, 0, 7); ctx.fill();
+    const art = additive(ctx, () => fx(ctx, 'aviso_golpe', HAZARD[h.type] * 96, 0, 96, 78, hx, hy + T * 0.2, R / 46));
+    if (!art) { ctx.fillStyle = `rgba(${h.rgb},.16)`; ctx.beginPath(); ctx.ellipse(hx, hy + T * 0.2, R, R * 0.8, 0, 0, 7); ctx.fill(); }
     ctx.fillStyle = `rgba(${h.rgb},.3)`; ctx.beginPath(); ctx.ellipse(hx, hy + T * 0.2, R * k, R * 0.8 * k, 0, 0, 7); ctx.fill();
+    if (art) continue;
     ctx.strokeStyle = `rgba(${h.rgb},.95)`; ctx.lineWidth = Z; ctx.beginPath(); ctx.ellipse(hx, hy + T * 0.2, R, R * 0.8, 0, 0, 7); ctx.stroke();
   }
   const portals = [];
@@ -82,9 +110,10 @@ export function drawFloorLayer(ctx, world, game, ox, oy, T, Z) {
     ctx.beginPath(); ctx.ellipse(lx, ly + T * 0.12, T * 0.3, T * 0.12, 0, 0, Math.PI * 2); ctx.fill();
     const img = itemImage(l.item);
     if (img) {
-      const s = T * 0.62;
+      const s = T * 0.8, f = s / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * f, h = img.naturalHeight * f;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(img, lx - s / 2, ly - s / 2, s, s);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, lx - w / 2, ly - h / 2, w, h);
       ctx.imageSmoothingEnabled = false;
     }
   }
@@ -94,7 +123,7 @@ export function drawFloorLayer(ctx, world, game, ox, oy, T, Z) {
     const s = visScale(e.type, e.tier) * (e.type === 'brute' ? 1.4 : 1);
     const [ex, ey] = center(ox, oy, T, e.x, e.y);
     if (e.type !== 'wraith') shadow(ctx, ex, ey + T * 0.3, T * 0.3 * s);
-    if (TIER_RING[e.tier]) {
+    if (TIER_RING[e.tier] && !additive(ctx, () => fx(ctx, 'anel_elite', e.tier === 'boss' ? 48 : 0, 0, 48, 20, ex, ey + T * 0.3, e.tier === 'boss' ? Z * 1.5 : Z))) {
       ctx.strokeStyle = `rgba(${TIER_RING[e.tier]},.7)`;
       ctx.lineWidth = Z;
       ctx.beginPath(); ctx.ellipse(ex, ey + T * 0.3, T * 0.4 * s, T * 0.17 * s, 0, 0, Math.PI * 2); ctx.stroke();
@@ -159,7 +188,8 @@ export function drawEntities(world, game, ox, oy, T, Z) {
       });
       // estados elementais
       const st = e.ignite > 0 ? '#ff8a30' : e.chill > 0 ? '#8ad0ff' : e.shock > 0 ? '#ffe860' : null;
-      if (st && e.hp > 0) for (let k = 0; k < 4; k++) { const t = world.time * 2 + k * 0.27; ctx.fillStyle = st; ctx.globalAlpha = 1 - (t % 1); ctx.fillRect(Math.round(cx + Math.sin(k * 2.4 + Math.floor(t)) * T * 0.26), Math.round(cy + T * 0.2 - (t % 1) * T * 0.8), Z, Z); }
+      const row = e.ignite > 0 ? 0 : e.chill > 0 ? 1 : 2;
+      if (st && e.hp > 0 && !additive(ctx, () => fx(ctx, 'estados', (Math.floor(world.time * 8) % 4) * 24, row * 32, 24, 32, cx, cy + T * 0.3 - 16 * Z, Z))) for (let k = 0; k < 4; k++) { const t = world.time * 2 + k * 0.27; ctx.fillStyle = st; ctx.globalAlpha = 1 - (t % 1); ctx.fillRect(Math.round(cx + Math.sin(k * 2.4 + Math.floor(t)) * T * 0.26), Math.round(cy + T * 0.2 - (t % 1) * T * 0.8), Z, Z); }
       ctx.globalAlpha = 1;
     } });
   }
@@ -185,7 +215,21 @@ export function drawEntities(world, game, ox, oy, T, Z) {
   return list;
 }
 
+const openedAt = new WeakMap();
 function drawPortal(ctx, world, ox, oy, T, _z, p, open) {
+  const art = tex('efeitos/portal');
+  if (art) {
+    const [px, py] = center(ox, oy, T, p.x, p.y);
+    if (open && !openedAt.has(p)) openedAt.set(p, world.time);
+    const t = open ? world.time - openedAt.get(p) : 0, waking = open && t < 0.35;
+    const sx = waking ? 32 : open ? (Math.floor(t * 9) % 6) * 32 : 0, sy = open && !waking ? 48 : 0;
+    const x = Math.round(px - 16 * _z), y = Math.round(py + T * 0.42 - 48 * _z);
+    ctx.save();
+    if (!open) ctx.filter = `brightness(${Math.max(world.lightAt(p.x, p.y), 0.15)})`;
+    ctx.drawImage(art, sx, sy, 32, 48, x, y, 32 * _z, 48 * _z);
+    ctx.restore();
+    return;
+  }
   const Z = T / 16;
   const [cx, cy] = center(ox, oy, T, p.x, p.y);
   const bx = cx, by = cy + T * 0.3 - T * 0.62;
@@ -213,7 +257,7 @@ function drawPortal(ctx, world, ox, oy, T, _z, p, open) {
 }
 
 // ---------- Brilhos (modo aditivo) ----------
-export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
+export function drawGlowLayer(ctx, world, game, ox, oy, T, P) { // P: pixels de tela por pixel de arte
   const Z = T / 16;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -243,7 +287,8 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
     g.addColorStop(1, `rgba(${tc},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(cx - T * 2.2, fy - T * 2.2, T * 4.4, T * 4.4);
-    for (let k = 0; k < 7; k++) {
+    const fr = (Math.floor(world.time * 9) + i) % 6;
+    if (!fx(ctx, 'chama_braseiro', fr * 24, 0, 24, 24, cx, cy + T * 0.38 - 28 * P, P, { alpha: vis })) for (let k = 0; k < 7; k++) {
       const t = world.time * 8 + k * 1.7 + i;
       const h = (2 + ((Math.sin(t) + 1) * 2.5)) | 0;
       const xx = cx + (k - 3) * Z;
@@ -265,6 +310,7 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
     const big = r === 'rare' || r === 'unique' || r === 'gem' || (r === 'currency' && (BASE_BY_ID[l.item.base]?.value || 0) >= 150);
     if (!big) continue;
     const [lx, ly] = center(ox, oy, T, l.x, l.y);
+    if (fx(ctx, 'feixe_loot', BEAM[r] * 8, 0, 8, 72, lx, ly - 36 * P, P, { alpha: 0.8 + 0.2 * Math.sin(world.time * 3 + l.x) })) continue;
     const col = hexRgb(RARITIES[r].color);
     const g = ctx.createLinearGradient(0, ly - T * 3, 0, ly);
     g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},.45)`);
@@ -275,6 +321,11 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
   for (const f of game.effects) {
     const k = Math.min(1, f.t / f.dur);
     const [cx, cy] = center(ox, oy, T, f.x, f.y);
+    const b = BURST[f.kind];
+    if (b) {
+      const [name, sy, w, h, full] = b, z = full ? (f.r * T) / full : P;
+      if (fx(ctx, name, Math.min(5, Math.floor(k * 6)) * w, sy, w, h, cx, cy + T * 0.2, z)) continue;
+    }
     const r = Math.max(1, f.r * T * (0.15 + 0.85 * k));
     ctx.strokeStyle = `rgba(${f.rgb},${0.9 * (1 - k)})`;
     ctx.lineWidth = 3 * Z;
@@ -285,6 +336,8 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
   // raios encadeados
   for (const b of game.bolts || []) {
     const [ax, ay] = center(ox, oy, T, b.x0, b.y0 - 0.5), [bx, by] = center(ox, oy, T, b.x1, b.y1 - 0.4), al = 1 - b.t / 0.25;
+    const len = Math.hypot(bx - ax, by - ay);
+    if (fx(ctx, 'corrente_raios', (Math.floor(b.t * 24 + b.seed) % 4) * 96, 0, 96, 24, (ax + bx) / 2, (ay + by) / 2, P, { alpha: Math.min(1, al * 1.6), rot: Math.atan2(by - ay, bx - ax), kx: len / 96 })) continue;
     for (const [w, c] of [[4 * Z, `rgba(255,220,80,${0.35 * al})`], [Z, `rgba(255,255,230,${al})`]]) {
       ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(ax, ay);
       for (let k = 1; k < 7; k++) { const j = Math.sin(b.seed + k * 7.3 + Math.floor(b.t * 30)) * T * 0.22; ctx.lineTo(ax + ((bx - ax) * k) / 7 + j, ay + ((by - ay) * k) / 7 - j * 0.6); }
@@ -297,6 +350,7 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
     for (let k = 0; k < 34; k++) {
       const h1 = (k * 0.618) % 1, h2 = (k * 0.381) % 1, t = world.time * (0.03 + h2 * 0.05) + h1;
       const x = (((h1 * cw * 3 + ox + Math.sin(world.time + k) * 14) % cw) + cw) % cw, y0 = snow ? t % 1 : 1 - (t % 1), y = (((y0 * ch + oy) % ch) + ch) % ch;
+      if (fx(ctx, 'particulas_ar', (AIR[world.theme.style] || 0) * 8, 0, 8, 8, x, y, P * 0.5, { alpha: 0.15 + 0.4 * Math.abs(Math.sin(world.time * 1.3 + k * 2)) })) continue;
       ctx.fillStyle = `rgba(${snow ? '220,235,255' : tc},${0.1 + 0.3 * Math.abs(Math.sin(world.time * 1.3 + k * 2))})`;
       const z = Math.max(1, Math.round(Z * (0.4 + h2 * 0.5)));
       ctx.fillRect(Math.round(x), Math.round(y), z, z);
@@ -309,6 +363,8 @@ export function drawGlowLayer(ctx, world, game, ox, oy, T, _z) {
     const y = cy - T * 0.35;
     const t = pr.target;
     const ang = Math.atan2(t.y - pr.y, t.x - pr.x);
+    const fr = Math.floor(world.time * 12) % 4;
+    if (pr.kind === 'arrow' ? fx(ctx, 'flecha', 0, 0, 24, 8, cx, y, P, { rot: ang }) : pr.kind === 'fireball' ? fx(ctx, 'esfera_ignea', fr * 24, 0, 24, 24, cx, y, P, { rot: ang }) : pr.src && fx(ctx, 'orbe_inimigo', fr * 16, (ORB_ROW[pr.src.type] || 0) * 16, 16, 16, cx, y, P, { rot: ang })) continue;
     if (pr.kind === 'arrow') {
       ctx.strokeStyle = 'rgba(240,225,180,.95)';
       ctx.lineWidth = Z;

@@ -1,10 +1,16 @@
-import { World } from './game/world.js';
+import { World, clearTiles } from './game/world.js';
+import { loadTextures } from './gfx/textures.js';
+import { clearArt } from './gfx/sprites.js';
+import { applySkin } from './ui/skin.js';
 import { Game, bus } from './game/game.js';
 import { state, load, save, newCharacter, getStats } from './game/state.js';
 import { initInventory, toggleInventory, toggleStash, render as renderInventory, fmtNum, stowHeld } from './ui/inventory.js';
 import { initMarket, toggleMarket, marketTick } from './ui/market.js';
-import { initHud, refresh, frame, drawMinimap, addLog, toast, confirmDialog, infoDialog, toggleChar, toggleFilter, toggleOptions, addDrop } from './ui/hud.js';
+import { initHud, refresh, frame, drawMinimap, addLog, toast, confirmDialog, infoDialog, introArt, toggleChar, toggleFilter, toggleOptions, addDrop } from './ui/hud.js';
 import { initPassives, togglePassives } from './ui/passives.js';
+
+await loadTextures(() => { clearArt(); clearTiles(); applySkin(); });
+applySkin();
 
 const world = new World(document.getElementById('scene'));
 const game = new Game(world);
@@ -32,7 +38,7 @@ bus.on('map', () => refresh());
 
 game.startMap();
 if (!hadSave) {
-  infoDialog(`<h2>Abismo de Cinzas</h2>
+  infoDialog(`${introArt()}
     <p>Seu exilado explora sozinho: anda pela névoa, enfrenta o que aparece e recolhe o loot.</p>
     <p>Você cuida do equipamento, do inventário e do mercado.</p>
     <ul><li><b>I</b> inventário · <b>B</b> baú · <b>L</b> filtro · <b>C</b> atributos · <b>P</b> passivas · <b>M</b> mercado</li>
@@ -41,7 +47,7 @@ if (!hadSave) {
     <li>Com o inventário cheio, ele abre um portal, guarda tudo no baú e volta</li>
     <li>Passe o mouse nos itens e nos rótulos do chão para ver o card</li>
     <li>Botão direito num orbe e depois clique num item para usá-lo</li>
-    <li>Roda do mouse aproxima e afasta a câmera</li></ul>`);
+    <li>Roda do mouse aproxima e afasta a câmera</li></ul>`, 'intro');
 }
 
 // ---------- Progresso offline ----------

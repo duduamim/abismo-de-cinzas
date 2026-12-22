@@ -74,6 +74,7 @@ export function generateDungeon(W = 64, H = 64) {
 
 const CAMP_THEME = { name: 'Acampamento dos Exilados', style: 'camp', floorHex: '#6a5a40', wallHex: '#5e4a34', torch: '255,190,120', seed: 71, decals: ['grass', 'grass', 'rubble'], enemies: [] };
 const tileCache = new Map();
+export const clearTiles = () => tileCache.clear();
 function tilesFor(theme) {
   let t = tileCache.get(theme.name);
   if (!t) { t = { floor: makeFloor(theme), ...makeWall(theme) }; tileCache.set(theme.name, t); }

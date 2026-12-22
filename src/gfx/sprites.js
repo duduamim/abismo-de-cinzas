@@ -1,5 +1,7 @@
 // Folhas de sprites (geradas dos modelos, sob demanda) e tiles procedurais por tema.
 import { iconSVG } from '../ui/icons.js';
+import { tex, itemTex } from './textures.js';
+import { HANDS } from './hands.js';
 import { Raster, ramp } from './raster.js';
 import { MODELS, PROPS, DECALS, FLAT, playerModel } from './models.js';
 import { BASE_BY_ID } from '../data/items.js';
@@ -19,7 +21,8 @@ function tinted(src, color) {
 const IDLE = 4, WALK = 8, ATK = 6, COLS = IDLE + WALK + ATK;
 export const FRAME = {
   idle: (t) => Math.floor(t * 4) % IDLE,
-  walk: (t) => IDLE + (Math.floor(t * WALK) % WALK),
+  // as folhas guardam o passo de trás para a frente (o pé no ar recua), por isso a leitura é invertida
+  walk: (t) => IDLE + WALK - 1 - (Math.floor(t * WALK) % WALK),
   atk: (k) => IDLE + WALK + Math.min(ATK - 1, Math.floor(k * ATK)),
 };
 const sheets = new Map();
@@ -35,13 +38,24 @@ function buildSheet(model, s, opts = {}) {
   }
   return { img, white: tinted(img, '#fff'), black: tinted(img, '#000'), fw, fh, ox, oy };
 }
+// Folha pronta em PNG: 18 colunas (4 na mercadora) e pivô proporcional à malha de 62 x 56.
+// k: ampliação ao desenhar (raros usam a arte comum 20% maior; chefes já vêm grandes).
+function pngSheet(img, cols = COLS, rows = 2, k = 1) {
+  const fw = img.width / cols, fh = img.height / rows;
+  return { img, white: tinted(img, '#fff'), black: tinted(img, '#000'), fw, fh, ox: Math.round((28 * fw) / 62), oy: Math.round((51 * fh) / 56), k };
+}
+function creaturePng(type, tier) {
+  if (type === 'vendor') { const t = tex('criaturas/mercadora_ilsa'); return t && pngSheet(t, 4, 1); }
+  const t = tex(`criaturas/${tier === 'boss' ? 'chefe_' : ''}${type}`);
+  return t && pngSheet(t, COLS, 2, tier === 'rare' ? TIER.rare : 1);
+}
 const SIZE = { brute: 1.1, ghoul: 0.95, sentinel: 1.05 };
 const TIER = { normal: 1, rare: 1.2, boss: 1.6 };
 export const visScale = (type, tier = 'normal') => (SIZE[type] || 1) * TIER[tier];
 export function creatureSheet(type, tier = 'normal') {
   const key = type + ':' + tier;
   let sh = sheets.get(key);
-  if (!sh) { sh = buildSheet(MODELS[type], visScale(type, tier), { boss: tier === 'boss', alpha: type === 'wraith' ? 215 : 255 }); sheets.set(key, sh); }
+  if (!sh) { sh = creaturePng(type, tier) || buildSheet(MODELS[type], visScale(type, tier), { boss: tier === 'boss', alpha: type === 'wraith' ? 215 : 255 }); sheets.set(key, sh); }
   return sh;
 }
 
@@ -58,10 +72,67 @@ export function lookOf(eq) {
     cape: eq.body?.rarity === 'unique' ? '#b8742a' : eq.body?.rarity === 'rare' ? '#8a2420' : '#5a3430',
   };
 }
+
+// ---------------- Personagem em camadas ----------------
+const GRAYS = [48, 89, 136, 184, 232];
+const LAYER = {
+  body: { vest: 'armadura_gibao', plate: 'armadura_placas', robe: 'armadura_tunica' },
+  head: { hood: 'cabeca_capuz', helm: 'cabeca_elmo', circlet: 'cabeca_tiara' },
+  off: { shield: 'mao_escudo', focus: 'mao_foco' },
+  weapon: { sword: 'mao_espada', axe: 'mao_machado', mace: 'mao_maca', bow: 'mao_arco' },
+};
+// cores do corpo base que mudam com botas e luvas, na ordem da rampa (sombra a luz)
+const BOOT = { '32,25,36': 0, '48,35,42': 1, '58,44,36': 2, '103,68,50': 3, '150,99,73': 4 };
+const SKIN = { '69,35,43': 0, '148,81,60': 1, '179,100,57': 1, '216,160,120': 2, '239,184,127': 4 };
+
+// troca os cinzas neutros da peça pela rampa da cor do item
+function tintLayer(img, color) {
+  const c = canvas(img.width, img.height), x = c.getContext('2d'), R = ramp(color);
+  x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3] || p[i] !== p[i + 1] || p[i] !== p[i + 2]) continue;
+    const k = GRAYS.indexOf(p[i]);
+    if (k >= 0) p.set(R[k], i);
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+function tintBase(img, L) {
+  const c = canvas(img.width, img.height), x = c.getContext('2d'), boots = ramp(L.boots), gloves = L.gloves && ramp(L.gloves);
+  x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width;
+  const swap = (px, py, table, R) => { const i = (py * W + px) * 4, k = p[i + 3] ? table[`${p[i]},${p[i + 1]},${p[i + 2]}`] : undefined; if (k !== undefined) p.set(R[k], i); };
+  HANDS.forEach(([ax, ay, bx, by], f) => {
+    const cx = (f % COLS) * 62, cy = Math.floor(f / COLS) * 56;
+    if (L.boots !== '#3a2c24') for (let y = 42; y < 54; y++) for (let u = 0; u < 62; u++) swap(cx + u, cy + y, BOOT, boots);
+    if (gloves) for (const [hx, hy] of [[ax, ay], [bx, by]]) for (let y = -3; y <= 3; y++) for (let u = -3; u <= 3; u++) swap(cx + hx + u, cy + hy + y, SKIN, gloves);
+  });
+  x.putImageData(d, 0, 0);
+  return c;
+}
+// null se faltar qualquer peça: aí o personagem inteiro volta ao modelo por código
+function playerPng(L) {
+  const base = tex('jogador/base');
+  if (!base) return null;
+  const parts = { cape: ['cabeca_capa', L.cape], body: [LAYER.body[L.kind], L.body], head: [LAYER.head[L.head], L.helm], off: [LAYER.off[L.off], L.offCol], weapon: [LAYER.weapon[L.weapon], L.weaponCol] };
+  const art = { base: tintBase(base, L) };
+  for (const [k, [file, color]] of Object.entries(parts)) {
+    if (!file) continue;
+    const t = tex('jogador/' + file);
+    if (!t) return null;
+    art[k] = tintLayer(t, color);
+  }
+  const img = canvas(base.width, base.height), x = img.getContext('2d'), h = base.height / 2;
+  [['cape', 'base', 'body', 'head', 'off', 'weapon'], ['base', 'body', 'cape', 'head', 'off', 'weapon']].forEach((order, row) => {
+    for (const k of order) if (art[k]) x.drawImage(art[k], 0, row * h, base.width, h, 0, row * h, base.width, h);
+  });
+  return pngSheet(img);
+}
 let pKey = '', pSheet = null;
 export function playerSheet(eq) {
   const key = ['body', 'helmet', 'gloves', 'boots', 'weapon', 'offhand'].map((k) => eq[k]?.base || '').join() + (eq.body?.rarity || '');
-  if (key !== pKey) { pKey = key; pSheet = buildSheet(playerModel(lookOf(eq)), 1); }
+  if (key !== pKey) { pKey = key; const L = lookOf(eq); pSheet = playerPng(L) || buildSheet(playerModel(L), 1); }
   return pSheet;
 }
 
@@ -79,8 +150,15 @@ function single(kind, table, w, h, ox, oy, outline) {
   }
   return s;
 }
-export const propSprite = (k) => (k === 'tent' ? single(k, PROPS, 46, 42, 22, 39) : single(k, PROPS, 32, 32, 16, 28));
-export const decalSprite = (k) => single(k, DECALS, 24, 24, 12, 12, FLAT.has(k) ? null : '#100c0c');
+// PNG de um quadro; (ox, oy) é o ponto de apoio
+function singlePng(path, ox, oy) {
+  let s = singles.get(path);
+  const img = !s && tex(path);
+  if (img) { s = { img, black: tinted(img, '#000'), w: img.width, h: img.height, ox, oy }; singles.set(path, s); }
+  return s;
+}
+export const propSprite = (k) => (k === 'tent' ? singlePng('objetos/tent', 23, 41) : singlePng(`objetos/${k}`, 16, 31)) || (k === 'tent' ? single(k, PROPS, 46, 42, 22, 39) : single(k, PROPS, 32, 32, 16, 28));
+export const decalSprite = (k) => singlePng(`detalhes/${k}`, 12, 12) || single(k, DECALS, 24, 24, 12, 12, FLAT.has(k) ? null : '#100c0c');
 
 // ---------------- Tiles procedurais por tema ----------------
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -120,6 +198,8 @@ function masonry(N, rowH, minW, maxW, seed, H = N) {
 }
 
 export function makeFloor(theme) {
+  const png = tex(`cenarios/${theme.style}_chao`);
+  if (png) return png;
   const N = ART * PATCH, base = hex(theme.floorHex), r = rng(theme.seed), big = noise(N, 6, theme.seed + 1), fine = noise(N, 36, theme.seed + 2);
   let c;
   if (theme.style === 'swamp' || theme.style === 'camp') {
@@ -167,12 +247,14 @@ export function makeWall(theme) {
     return mul(base, f);
   });
   const cap = paint(N, N, (x, y) => mul(R[0], 0.62 + (fine(x, y) - 0.5) * 0.22 + (big(x, y) - 0.5) * 0.2));
-  return { face, cap, rim: `rgb(${mul(base, 1.25).map((v) => Math.min(255, v | 0)).join()})`, rimDark: `rgb(${mul(base, 0.72).map((v) => v | 0).join()})` };
+  return { face: tex(`cenarios/${theme.style}_parede`) || face, cap: tex(`cenarios/${theme.style}_topo`) || cap, rim: `rgb(${mul(base, 1.25).map((v) => Math.min(255, v | 0)).join()})`, rimDark: `rgb(${mul(base, 0.72).map((v) => v | 0).join()})` };
 }
 
 // ---------------- Itens no chão (usam os mesmos ícones do inventário) ----------------
 const itemImgs = new Map();
 export function itemImage(item) {
+  const png = itemTex(item);
+  if (png) return tex(png);
   let e = itemImgs.get(item.base);
   if (!e) {
     e = new Image();
@@ -181,3 +263,6 @@ export function itemImage(item) {
   }
   return e.complete && e.naturalWidth ? e : null;
 }
+
+// Descarta o que foi montado, para usar PNGs que chegaram depois do prazo
+export function clearArt() { sheets.clear(); singles.clear(); pKey = ''; }

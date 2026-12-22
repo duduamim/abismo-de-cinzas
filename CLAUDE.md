@@ -6,7 +6,8 @@ Responda em português do Brasil. ARPG idle de navegador, com RMT de orbes como 
 - Módulos ES puros, sem bundler nem dependências. `node server.js` serve na porta 5173.
 - `src/game/balance.js`: todos os números de balanceamento. `game.js`: IA, combate, loot, acampamento. `state.js`: save, inventário, baú, filtro, atributos, passivas. `world.js`: mapa, névoa, desenho.
 - `src/gfx/`: `raster.js` (volumes com luz viram pixel art), `models.js` (criaturas e objetos), `sprites.js` (folhas e tiles), `draw.js`.
-- `src/data/`: itens, habilidades, passivas. `src/ui/`: HUD, inventário, mercado, passivas, cards.
+- `texturas/`: 199 PNGs (prompts em `docs/prompts-texturas.md`). `gfx/textures.js` carrega tudo antes do jogo; se faltar um arquivo, `tex()` dá null e vale o desenho por código. `sprites.js` monta o exilado em camadas e troca os cinzas neutros pela cor do item; `hands.js` tem a posição das mãos por quadro. `ui/skin.js` recorta `interface/` em variáveis CSS (classes `tx-*`). Folhas de efeito em fundo preto usam composição `lighter`. O ciclo de caminhada das folhas é lido ao contrário (`FRAME.walk`).
+- `src/data/`: itens, habilidades, passivas. `src/ui/`: HUD, inventário, mercado, passivas, cards. `pixicons.js`: ícones do menu em pixel art. Visual do HUD: ferro e fuligem em pixels de 2px, Jacquard 24 nos títulos e Jersey 10 (múltiplos de 10px) no resto; laranja só para o que está ativo.
 - No navegador, `window.__abismo` expõe `{ state, game, world, getStats }`.
 
 ## Regras do projeto

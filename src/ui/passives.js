@@ -1,5 +1,7 @@
 // Painel da árvore de passivas.
 import { NODES, LINKS, NODE_BY_ID, canAllocate, canRefund, passiveText, RESPEC_GOLD, MAX_KEYSTONES, keystones } from '../data/passives.js';
+import { crop } from './skin.js';
+import { tex } from '../gfx/textures.js';
 import { state, passivePoints, allocate, refund } from '../game/state.js';
 
 let panel, tip, hooks;
@@ -22,16 +24,30 @@ export function togglePassives(force) {
   if (show) render();
 }
 
+// Molduras e símbolos em PNG, recortados uma vez
+const KINDS = ['small', 'notable', 'keystone'], SECTOR_IDS = ['str', 'sd', 'dex', 'di', 'int', 'is'];
+const urls = new Map();
+const url = (name, x, y, s) => { const k = name + x + ',' + y; if (!urls.has(k)) urls.set(k, crop(name, x, y, s, s).toDataURL()); return urls.get(k); };
+const sectorIcon = (i) => { const a = (i * 60 - 90) * Math.PI / 180; return `<image class="ps-sector" href="${url('passivas_setores', i * 32, 0, 32)}" x="${Math.cos(a) * 262 - 16}" y="${Math.sin(a) * 262 - 16}" width="32" height="32"/>`; };
+
 function render() {
   const own = new Set(state.passives), pts = passivePoints(), P = (id) => (id === 'start' ? { x: 0, y: 0 } : NODE_BY_ID[id]), has = (id) => id === 'start' || own.has(id);
   const shape = (n) => (n.kind === 'keystone' ? `<rect x="${n.x - 17}" y="${n.y - 17}" width="34" height="34" transform="rotate(45 ${n.x} ${n.y})"/>` : `<circle cx="${n.x}" cy="${n.y}" r="${R[n.kind]}"/>`);
+  const art = tex('interface/passivas_nos');
+  const node = (n, st) => {
+    if (!art) return shape(n);
+    const inner = n.kind === 'keystone' ? `<rect class="gemfill" x="${n.x - 13}" y="${n.y - 13}" width="26" height="26" transform="rotate(45 ${n.x} ${n.y})"/>` : `<circle class="gemfill" cx="${n.x}" cy="${n.y}" r="${n.kind === 'small' ? 9 : 16}"/>`;
+    return `${inner}<image href="${url('passivas_nos', KINDS.indexOf(n.kind) * 48, st === 'own' ? 96 : st === 'can' ? 48 : 0, 48)}" x="${n.x - 24}" y="${n.y - 24}" width="48" height="48"/>`;
+  };
+  const stOf = (n) => (own.has(n.id) ? 'own' : pts > 0 && canAllocate(state.passives, n.id) ? 'can' : '');
   panel.innerHTML = `
     <div class="panel-title"><span>Árvore de Passivas</span><button class="close" aria-label="Fechar">✕</button></div>
     <div class="ps-top"><b class="${pts > 0 ? 'pos' : ''}">${pts} ${pts === 1 ? 'ponto livre' : 'pontos livres'}</b><span>Pedras angulares ${keystones(state.passives)}/${MAX_KEYSTONES}</span><span>Clique num nó aceso para devolver (${RESPEC_GOLD(state.player.level)} de ouro)</span></div>
     <svg viewBox="-420 -420 840 840">
       ${LINKS.map(([a, b]) => { const p = P(a), q = P(b), on = has(a) && has(b); return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="pl ${on ? 'on' : ''}"/>`; }).join('')}
+      ${tex('interface/passivas_setores') ? SECTOR_IDS.map((_, i) => sectorIcon(i)).join('') : ''}
       <circle r="26" class="ps-start"/>
-      ${NODES.map((n) => `<g class="pn ${n.kind} ${own.has(n.id) ? 'own' : pts > 0 && canAllocate(state.passives, n.id) ? 'can' : ''}" data-n="${n.id}" style="--c:${n.color}" tabindex="0" role="button" aria-label="${n.name}">${shape(n)}</g>`).join('')}
+      ${NODES.map((n) => `<g class="pn ${n.kind} ${stOf(n)}" data-n="${n.id}" style="--c:${n.color}" tabindex="0" role="button" aria-label="${n.name}">${node(n, stOf(n))}</g>`).join('')}
     </svg>`;
   panel.querySelector('.close').onclick = () => togglePassives(false);
   panel.querySelectorAll('[data-n]').forEach((g) => {

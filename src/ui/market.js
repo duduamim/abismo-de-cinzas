@@ -3,7 +3,7 @@
 import { state, ORB_IDS, canFit, addToInventory, removeFromInventory, markDirty } from '../game/state.js';
 import { rollEquipment, marketValue, itemDisplayName, getBase, newUid, makeItem, rand, pick } from '../game/itemgen.js';
 import { RARITIES, BASE_BY_ID } from '../data/items.js';
-import { iconSVG } from './icons.js';
+import { itemIcon } from './icons.js';
 import { showTooltip, hideTooltip } from './tooltip.js';
 import { toggleInventory, setPickHandler, fmtNum } from './inventory.js';
 
@@ -106,7 +106,7 @@ function render() {
 function card(l, actions) {
   const b = getBase(l.item);
   return `<div class="mk-card r-${l.item.rarity}" data-lid="${l.id}">
-    <div class="mk-ico" style="aspect-ratio:${b.w}/${b.h}">${iconSVG(l.item)}${b.stack ? `<span class="stack">${l.item.stack}</span>` : ''}</div>
+    <div class="mk-ico" style="aspect-ratio:${b.w}/${b.h}">${itemIcon(l.item)}${b.stack ? `<span class="stack">${l.item.stack}</span>` : ''}</div>
     <div class="mk-info">
       <div class="mk-name" style="color:${RARITIES[l.item.rarity].color}">${itemDisplayName(l.item)}</div>
       <div class="mk-sub">${b.name} · nv. ${l.item.ilvl}${l.seller ? ` · ${l.seller}` : ''}</div>
@@ -138,7 +138,7 @@ function spark(id) {
 function orbsHTML() {
   return `<div class="mk-note">Orbes do inventário e do baú contam juntos. Taxa de ${MARKET_FEE * 100}% já descontada na venda.</div>
     <table class="ox"><thead><tr><th>Orbe</th><th>Você tem</th><th>24 h</th><th>Lote</th><th>Vender</th><th>Comprar</th></tr></thead><tbody>
-    ${ORB_IDS.map((id) => `<tr><td><span class="lf-orb">${iconSVG(makeItem(id, 'currency', 1))}${BASE_BY_ID[id].name}</span></td><td>${owned(id)}</td><td class="ox-s">${spark(id)}</td><td>${LOT[id]}x</td>
+    ${ORB_IDS.map((id) => `<tr><td><span class="lf-orb">${itemIcon(makeItem(id, 'currency', 1))}${BASE_BY_ID[id].name}</span></td><td>${owned(id)}</td><td class="ox-s">${spark(id)}</td><td>${LOT[id]}x</td>
       <td><button data-ox="${id}" data-side="sell" ${owned(id) < LOT[id] ? 'disabled' : ''}>${curIcon('gems')} ${lotSell(id)}</button></td>
       <td><button data-ox="${id}" data-side="buy" ${state.player.gems < lotBuy(id) ? 'disabled' : ''}>${curIcon('gems')} ${lotBuy(id)}</button></td></tr>`).join('')}</tbody></table>`;
 }
@@ -269,7 +269,7 @@ function openListDialog(item) {
   dlg.className = 'modal';
   dlg.innerHTML = `<div class="modal-box">
     <div class="panel-title"><span>Anunciar item</span></div>
-    <div class="ld-row"><div class="mk-ico" style="width:60px">${iconSVG(item)}</div>
+    <div class="ld-row"><div class="mk-ico" style="width:60px">${itemIcon(item)}</div>
       <div><div style="color:${RARITIES[item.rarity].color}">${itemDisplayName(item)}</div>
       <div class="mk-note">Valor estimado: ${fair} ouro (~${Math.max(1, Math.round(fair / GOLD_PER_GEM))} gemas)</div></div></div>
     <label>Preço <input type="number" min="1" id="ld-price" value="${fair}"></label>

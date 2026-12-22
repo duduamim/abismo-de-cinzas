@@ -1,7 +1,7 @@
 // Card de item ao passar o mouse (painel de arte à esquerda + card estilo ARPG).
 import { CLASSES, UNIQUE_BY_ID } from '../data/items.js';
 import { getBase, itemProps, itemMods, implicitMods, totalsLines, itemDisplayName, vendorPrice, fmt } from '../game/itemgen.js';
-import { iconSVG } from './icons.js';
+import { itemIcon } from './icons.js';
 import { SKILLS, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
 
 const el = document.createElement('div');
@@ -122,7 +122,7 @@ function wrapCard(item, name, twoLines, rows, foot, opts) {
   const base = getBase(item);
   return `
     <div class="tt-wrap">
-      ${opts.art === false ? '' : `<div class="tt-art">${iconSVG(item)}</div>`}
+      ${opts.art === false ? '' : `<div class="tt-art">${itemIcon(item)}</div>`}
       <div class="tt-card r-${item.rarity}">
         ${opts.label ? `<div class="tt-label">${esc(opts.label)}</div>` : ''}
         <div class="tt-head ${twoLines ? 'two' : ''}">
