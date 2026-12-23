@@ -1,6 +1,6 @@
 // HUD: a cena ocupa a tela, com mapa e orbes à direita, registro à esquerda e o console (vida, habilidades, menu) embaixo.
 import { HEROES } from '../data/classes.js';
-import { state, getStats, xpToNext, isVip, save, wipe, SKILL_SLOTS, ORB_IDS, FILTER_CLASSES, passivePoints } from '../game/state.js';
+import { state, getStats, xpToNext, isVip, save, SKILL_SLOTS, ORB_IDS, FILTER_CLASSES, passivePoints } from '../game/state.js';
 import { getBase, itemDisplayName, makeItem } from '../game/itemgen.js';
 import { RARITIES, CLASSES, BASE_BY_ID } from '../data/items.js';
 import { itemIcon } from './icons.js';
@@ -12,6 +12,7 @@ import { fmtNum, toggleInventory, toggleStash } from './inventory.js';
 import { SKILLS } from '../data/skills.js';
 import { toggleMarket, openExchange, orbPrice } from './market.js';
 import { togglePassives } from './passives.js';
+import { volume, setVolume, play } from '../audio/sound.js';
 import { playerSheet } from '../gfx/sprites.js';
 
 let game, world, overlay, ctx, mini, mctx, labelRects = [], drops = [], portraitSheet = null;
@@ -404,14 +405,20 @@ export function toggleOptions() {
   const st = state.settings;
   p.innerHTML = `
     <div class="panel-title"><span>Opções</span><button class="close">✕</button></div>
+    <label class="op-vol">Efeitos <input type="range" min="0" max="100" step="5" data-vol="fx" value="${volume.fx}"><output>${volume.fx}%</output></label>
+    <label class="op-vol">Ambiente <input type="range" min="0" max="100" step="5" data-vol="amb" value="${volume.amb}"><output>${volume.amb}%</output></label>
     <div class="op-note">O que pegar, vender e guardar fica no Filtro de Loot (L).</div>
     <label>Área atual <input type="number" id="op-area" min="1" max="${state.area.best}" value="${state.area.level}"> <small>(até ${state.area.best})</small></label>
     <div class="modal-actions">
       <button id="op-go">Ir para a área</button>
       <button id="op-save">Salvar agora</button>
-      <button id="op-wipe" class="danger">Apagar personagem</button>
+      <button id="op-chars">Personagens e conta</button>
     </div>`;
   p.querySelector('.close').onclick = () => p.classList.add('hidden');
+  p.querySelectorAll('[data-vol]').forEach((r) => {
+    r.oninput = () => { setVolume(r.dataset.vol, +r.value); r.nextElementSibling.textContent = r.value + '%'; };
+    r.onchange = () => { if (r.dataset.vol === 'fx') play('orb'); };
+  });
   p.querySelector('#op-go').onclick = () => {
     const v = Math.max(1, Math.min(state.area.best, +p.querySelector('#op-area').value || 1));
     state.area.level = v;
@@ -419,10 +426,7 @@ export function toggleOptions() {
     refresh();
   };
   p.querySelector('#op-save').onclick = () => { save(); toast('Jogo salvo.'); };
-  p.querySelector('#op-wipe').onclick = () => confirmDialog('Apagar o personagem e começar do zero? Isso não pode ser desfeito.', () => {
-    wipe(); game.startMap(); refresh(); p.classList.add('hidden');
-    hooks.newGame();
-  });
+  p.querySelector('#op-chars').onclick = () => { p.classList.add('hidden'); hooks.openRoster(); };
 }
 
 // ---------- Filtro de loot ----------

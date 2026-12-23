@@ -8,7 +8,7 @@ import {
 import { rollEquipment, rollCurrency, rollGem, getBase, itemDisplayName, pick, rand, randInt } from './itemgen.js';
 import { RARITIES } from '../data/items.js';
 import { SKILLS, skillFits, GEM_MAX_LEVEL, gemXpToNext } from '../data/skills.js';
-import { BAL } from './balance.js';
+import { BAL, enemyDamage } from './balance.js';
 
 // ---------- Eventos simples para a UI ----------
 const listeners = {};
@@ -16,6 +16,7 @@ export const bus = {
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   emit(ev, data) { (listeners[ev] || []).forEach((fn) => fn(data)); },
 };
+const sfx = (name) => bus.emit('sfx', name);
 export const log = (text, color) => bus.emit('log', { text, color });
 
 // ---------- Taxas de drop por inimigo comum (raros e chefes têm as suas) ----------
@@ -137,7 +138,7 @@ export class Game {
     const hp = Math.round(22 * Math.pow(BAL.enemyHpGrowth, lvl - 1) * t.hp * mult * mm('hp'));
     const e = {
       type: typeId, def: t, tier, lvl, x, y, hp, maxHp: hp, mods, chill: 0, shock: 0, ignite: 0, igniteDps: 0, slamCd: 3, cast: 0,
-      dmg: 2.6 * Math.pow(BAL.enemyDmgGrowth, lvl - 1) * t.dmg * (tier === 'boss' ? 1.25 : tier === 'rare' ? 1.3 : 1),
+      dmg: enemyDamage(lvl) * t.dmg * (tier === 'boss' ? 1.25 : tier === 'rare' ? 1.3 : 1),
       speed: t.speed * (tier === 'boss' ? 0.85 : 1) * mm('speed'), aps: t.aps * (tier === 'boss' ? 0.8 : 1) * mm('aps'), range: t.range * (tier === 'boss' ? 1.2 : 1),
       xp: 9 * Math.pow(1.13, lvl - 1) * (tier === 'boss' ? 20 : tier === 'rare' ? 5 : 1),
       gold: Math.ceil(BAL.goldBase * Math.pow(BAL.goldGrowth, lvl - 1) * (tier === 'boss' ? 25 : tier === 'rare' ? 5 : 1)),
@@ -157,6 +158,7 @@ export class Game {
 
   openPortal() {
     this.portalOpen = true;
+    sfx('portal');
     log('O portal para a próxima área se abriu.', '#80b0ff');
   }
 
@@ -438,6 +440,7 @@ export class Game {
     p.path = null;
     this.face(p, best[0], best[1]);
     p.roll = { sx: p.x, sy: p.y, x: best[0], y: best[1], t: 0, dur: 0.32 };
+    sfx('roll');
     return true;
   }
 
@@ -576,9 +579,11 @@ export class Game {
       }
       case 'spell_proj': {
         this.projectiles.push({ x: p.x, y: p.y, target: tgt, speed: 12, from: 'player', spell: { sk, L }, kind: 'fireball' });
+        sfx('fireball');
         break;
       }
       case 'spell_chain': {
+        sfx('chain');
         const hit = [];
         let from = p, cur = tgt;
         while (cur && hit.length < sk.chains(L)) {
@@ -615,6 +620,7 @@ export class Game {
         let x = p.x + (tgt.x - p.x) * k, y = p.y + (tgt.y - p.y) * k;
         if (!this.world.isFloor(Math.round(x), Math.round(y))) { x = p.x; y = p.y; }
         this.traps.push({ x, y, r: sk.radius, t: 0, life: sk.life, mult: sk.mult(L), fired: false });
+        sfx('trapset');
         break;
       }
       case 'step':
@@ -623,6 +629,7 @@ export class Game {
       case 'veil': {
         const hp = Math.round(sk.absorb(L) * (1 + s.spellInc / 200));
         p.veil = { hp, max: hp, until: this.time + sk.dur };
+        sfx('veil');
         break;
       }
       case 'buff':
@@ -639,6 +646,7 @@ export class Game {
   }
 
   effect(x, y, radius, rgb, kind, more) {
+    sfx(kind || 'slam');
     this.effects.push({ x, y, r: radius, rgb, kind, t: 0, dur: 0.35, ...more });
   }
 
@@ -695,6 +703,7 @@ export class Game {
 
   shootArrow(tgt, mult) {
     const p = this.player;
+    sfx(getStats().style === 'magic' ? 'magic' : 'arrow');
     this.projectiles.push({ x: p.x, y: p.y, target: tgt, speed: 16, from: 'player', kind: getStats().style === 'magic' ? 'magic' : 'arrow', bolt: getStats().bolt, mult });
   }
 
@@ -733,6 +742,7 @@ export class Game {
     if (e.shock > 0) dmg = Math.round(dmg * 1.2);
     e.hp -= dmg;
     e.flash = 0.12;
+    sfx(crit ? 'crit' : 'hit');
     e.aggro = true;
     this.float(e.x, e.y, String(dmg), color, crit ? 20 : 15);
     if (e.hp <= 0) this.killEnemy(e);
@@ -741,6 +751,7 @@ export class Game {
   killEnemy(e) {
     e.hp = 0;
     e.dying = 0.001;
+    sfx(e.tier === 'normal' ? 'kill' : 'killBig');
     const s = getStats();
     const pl = state.player;
     const boost = isVip() ? 1.25 : 1;
@@ -854,6 +865,7 @@ export class Game {
     pl.life -= dmg - absorbed;
     this.float(p.x, p.y, String(dmg), DMG_COLOR[type] || '#ff5050', 14);
     p.flash = 0.15;
+    sfx('hurt');
     if (pl.life <= 0) {
       pl.life = 0;
       p.dead = true; p.deadT = 0; p.path = null; p.target = null;
@@ -916,6 +928,7 @@ export class Game {
       if (e.slamCd <= 0 && d < 7 && this.world.isVisible(e.x, e.y)) {
         e.slamCd = BAL.slamCd;
         e.cast = BAL.slamTime;
+        sfx('warn');
         e.path = null;
         this.face(e, p.x, p.y);
         const type = e.def.dmgType || 'phys';

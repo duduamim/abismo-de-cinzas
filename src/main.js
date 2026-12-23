@@ -1,4 +1,5 @@
-import { World, clearTiles } from './game/world.js';
+import { World, clearTiles, themeFor } from './game/world.js';
+import { initSound } from './audio/sound.js';
 import { loadTextures } from './gfx/textures.js';
 import { clearArt } from './gfx/sprites.js';
 import { applySkin } from './ui/skin.js';
@@ -9,8 +10,11 @@ import { initMarket, toggleMarket, marketTick } from './ui/market.js';
 import { initHud, refresh, frame, drawMinimap, addLog, toast, confirmDialog, infoDialog, introArt, toggleChar, toggleFilter, toggleOptions, addDrop } from './ui/hud.js';
 import { chooseClass } from './ui/classes.js';
 import { initPassives, togglePassives } from './ui/passives.js';
+import { initRoster, openRoster, showConflict } from './ui/roster.js';
+import { boot, push } from './game/account.js';
+import * as store from './game/storage.js';
 
-await loadTextures(() => { clearArt(); clearTiles(); applySkin(); });
+await Promise.all([loadTextures(() => { clearArt(); clearTiles(); applySkin(); }), boot(showConflict)]);
 applySkin();
 
 const world = new World(document.getElementById('scene'));
@@ -29,29 +33,34 @@ const hooks = {
 initInventory(hooks);
 initMarket(hooks);
 initPassives(hooks);
-initHud(game, { newGame });
+initHud(game, { openRoster });
+initRoster({ confirm: confirmDialog, toast, stow: stowHeld });
 
 bus.on('log', ({ text, color }) => addLog(text, color));
 bus.on('inventory', () => { renderInventory(); refresh(); });
 bus.on('drop', addDrop);
 bus.on('levelup', () => refresh());
 bus.on('map', () => refresh());
+initSound(bus, () => (game.inTown ? 'camp' : themeFor(state.area.level).style));
 
 // O jogo fica parado enquanto a classe não for escolhida
 let choosing = false;
 function newGame(first) {
   choosing = true;
+  store.startNew();
+  const others = [...store.index().list].sort((a, b) => b.savedAt - a.savedAt)[0];
   chooseClass((cls) => {
     newCharacter(cls);
     game.startMap();
     choosing = false;
     save();
     refresh(); renderInventory();
+    push();
     if (first === true) welcome();
-  });
+  }, others ? () => store.open(others.id) : null);
 }
 game.startMap();
-if (!hadSave) newGame(true);
+if (!hadSave) newGame(!store.index().list.length);
 function welcome() {
   infoDialog(`${introArt()}
     <p>Seu exilado explora sozinho: anda pela névoa, enfrenta o que aparece e recolhe o loot.</p>
@@ -86,7 +95,7 @@ window.addEventListener('beforeunload', () => { stowHeld(); save(); });
 
 // ---------- Teclado ----------
 window.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || document.querySelector('.modal')) return;
   const k = e.key.toLowerCase();
   if (k === 'i') toggleInventory();
   else if (k === 'm') toggleMarket();
@@ -113,7 +122,7 @@ function advance(now) {
   slow += total; mini += total; autosave += total; mk += total; rate += total;
   if (mk > 4) { mk = 0; marketTick(); }
   if (rate > 30) { rate = 0; game.sampleRates(); }
-  if (autosave > 30) { autosave = 0; save(); }
+  if (autosave > 30) { autosave = 0; save(); push(); }
   return total;
 }
 function loop(now) {
@@ -126,7 +135,7 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 setInterval(() => { if (document.hidden) advance(performance.now()); }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !choosing) { save(); push(); } });
 
 // para depuração no console
 window.__abismo = { state, game, world, getStats };

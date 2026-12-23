@@ -1,0 +1,45 @@
+// Testa contas e personagens num banco temporário: node tools/test-api.mjs
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApi } from '../server/api.js';
+
+const api = createApi(mkdtempSync(join(tmpdir(), 'abismo-')));
+const srv = http.createServer((q, r) => api(q, r, new URL(q.url, 'http://x').pathname.slice(5)));
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const base = `http://127.0.0.1:${srv.address().port}/api/`;
+const client = () => { let jar = ''; return async (method, path, data, head = {}) => {
+  const r = await fetch(base + path, { method, headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), cookie: jar, ...head }, body: data && JSON.stringify(data) });
+  const c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0];
+  return { s: r.status, cookie: c, ...(await r.json()) };
+}; };
+const save = (level = 1) => ({ player: { cls: 'brasario', name: 'Brasário', level }, inventory: [], stash: { tabs: [] } });
+const a = client(), b = client(), pass = 'senha-de-teste';
+assert.equal((await a('GET', 'eu')).user, null);
+assert.equal((await a('POST', 'cadastro', { user: 'x', pass })).s, 400);
+assert.equal((await a('POST', 'cadastro', { user: 'Teste', pass: 'curta' })).s, 400);
+const c = await a('POST', 'cadastro', { user: 'Teste', pass });
+assert.equal(c.s, 200); assert.match(c.cookie, /HttpOnly; SameSite=Strict/);
+assert.equal((await b('POST', 'cadastro', { user: 'teste', pass })).s, 409, 'nome repetido com outra caixa');
+assert.equal((await b('PUT', 'personagens/aaaaaaaa', { data: save(), rev: 0 })).s, 401);
+assert.equal((await a('PUT', 'personagens/aaaaaaaa', { data: save(), rev: 0 })).rev, 1);
+assert.equal((await a('PUT', 'personagens/aaaaaaaa', { data: save(2), rev: 1 })).rev, 2);
+assert.equal((await a('PUT', 'personagens/aaaaaaaa', { data: save(9), rev: 1 })).s, 409, 'versão velha não sobrescreve');
+assert.equal((await a('GET', 'personagens/aaaaaaaa')).data.player.level, 2);
+assert.equal((await a('PUT', 'personagens/bbbbbbbb', { data: { player: { cls: 'x' } }, rev: 0 })).s, 400);
+await b('POST', 'cadastro', { user: 'Outro', pass });
+assert.equal((await b('GET', 'personagens/aaaaaaaa')).s, 404, 'conta alheia não lê');
+await b('DELETE', 'personagens/aaaaaaaa');
+assert.equal((await a('GET', 'eu')).chars.length, 1, 'conta alheia não apaga');
+for (let i = 0; i < 5; i++) assert.equal((await a('PUT', `personagens/cccccccc${i}`, { data: save(), rev: 0 })).s, 200);
+assert.equal((await a('PUT', 'personagens/dddddddd', { data: save(), rev: 0 })).s, 400, 'limite de personagens');
+assert.equal((await a('POST', 'sair', {}, { origin: 'http://outro.site' })).s, 403, 'outra origem');
+assert.equal((await a('POST', 'sair', {})).s, 200);
+assert.equal((await a('GET', 'eu')).user, null);
+for (let i = 0; i < 10; i++) assert.equal((await a('POST', 'entrar', { user: 'Teste', pass: 'errada!!' })).s, 401);
+assert.equal((await a('POST', 'entrar', { user: 'Teste', pass })).s, 429, 'freio de tentativas');
+assert.equal((await a('POST', 'entrar', { user: 'Outro', pass })).s, 200);
+console.log('API ok');
+process.exit(0);

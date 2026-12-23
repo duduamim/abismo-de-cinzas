@@ -19,14 +19,14 @@ function figure(id) {
   return c;
 }
 
-export function chooseClass(onPick) {
+export function chooseClass(onPick, onCancel) {
   const dlg = document.createElement('div');
   dlg.className = 'modal';
   dlg.innerHTML = `<div class="modal-box pick" role="dialog" aria-label="Escolha a classe">
     <h2>Escolha sua classe</h2>
     <div class="pick-stage" role="radiogroup" aria-label="Classe">${HERO_IDS.map((id) => `<button role="radio" data-id="${id}" style="--c:${HEROES[id].color}"><b>${HEROES[id].name}</b></button>`).join('')}</div>
     <div class="pick-info" aria-live="polite"></div>
-    <div class="modal-actions"><button class="primary" id="pick-go"></button></div></div>`;
+    <div class="modal-actions"><button class="primary" id="pick-go"></button>${onCancel ? '<button id="pick-no">Voltar</button>' : ''}</div></div>`;
   const stage = dlg.querySelector('.pick-stage'), info = dlg.querySelector('.pick-info'), go = dlg.querySelector('#pick-go');
   if (tex('interface/classes_fundo')) stage.style.backgroundImage = `url(${texUrl('interface/classes_fundo')})`;
   const opts = [...stage.children];
@@ -44,7 +44,7 @@ export function chooseClass(onPick) {
         <dt>Bônus</dt><dd>${h.bonus()}</dd>
         <dt>Começa com</dt><dd>${Object.values(h.equip).map((b) => BASE_BY_ID[b].name).join(', ')}</dd>
         <dt>Habilidades</dt><dd class="pick-gems">${gems.map((b) => `<span>${itemIcon({ base: b.id })}${b.name}</span>`).join('')}</dd></dl>
-      <p class="pick-note">Qualquer classe usa qualquer item e qualquer gema. A classe não pode ser trocada depois.</p>`;
+      <p class="pick-note">Qualquer classe usa qualquer item e qualquer gema. A classe não muda depois, mas você pode ter outros personagens.</p>`;
     if (emblem) { emblem.className = 'pick-emblem'; info.prepend(emblem); }
     go.textContent = `Jogar de ${h.name}`;
   };
@@ -56,6 +56,7 @@ export function chooseClass(onPick) {
     };
   });
   go.onclick = () => { dlg.remove(); onPick(cur); };
+  if (onCancel) dlg.querySelector('#pick-no').onclick = onCancel;
   document.body.appendChild(dlg);
   select(HERO_IDS[0], true);
 }

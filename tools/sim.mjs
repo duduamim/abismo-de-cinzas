@@ -1,6 +1,7 @@
 // Simulador de balanceamento: roda a lógica real do jogo sem navegador.
 // Uso: node tools/sim.mjs [horas=6]   CLASSE=rastreador escolhe a classe (quebraferro, rastreador, brasario)
 // Um "jogador automático" equipa o melhor equipamento e as gemas a cada mapa.
+// A linha "risco" mostra, por faixa de área: mortes por hora, tempo na faixa e a menor vida média por mapa
 // SEED=7 repete a mesma partida
 if (process.env.SEED) { let r = +process.env.SEED >>> 0; Math.random = () => { r = (r + 0x6D2B79F5) >>> 0; let x = Math.imul(r ^ (r >>> 15), 1 | r); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 const noop = () => {};
@@ -66,6 +67,13 @@ const killers = {};
 const dp = game.damagePlayer.bind(game);
 game.damagePlayer = (raw, type, src, ev) => { const was = game.player.dead; dp(raw, type, src, ev); if (!was && game.player.dead) { const k = src.tier + ':' + src.type; killers[k] = (killers[k] || 0) + 1; } };
 
+// risco por faixa de 4 áreas: horas, mortes por hora e a menor vida média por mapa
+const risk = {};
+let low = 1, lowArea = 0;
+const band = (l) => { const b = Math.floor((l - 1) / 4) * 4 + 1; return risk[b] ||= { h: 0, deaths: 0, low: 0, maps: 0 }; };
+bus.on('death', () => band(game.mapLevel).deaths++);
+bus.on('map', () => { if (game.inTown || game.mapTime > 0) return; if (lowArea) { const r = band(lowArea); r.low += low; r.maps++; } low = 1; lowArea = game.mapLevel; });
+
 // contadores de orbes (inventário + baú)
 function orbCount() {
   const c = {};
@@ -80,6 +88,8 @@ let lastProg = 0, lastKey = '';
 while (t < HOURS * 3600) {
   game.update(DT);
   t += DT;
+  band(game.mapLevel).h += DT / 3600;
+  low = Math.min(low, (st.state.player.life + st.state.player.es) / (st.getStats().life + st.getStats().es));
   const key = st.state.stats.kills + ':' + world.exploredCount + ':' + game.inTown + ':' + st.state.stats.mapsDone;
   if (key !== lastKey) { lastKey = key; lastProg = t; }
   if (process.env.STALL && t - lastProg > 300) {
@@ -113,6 +123,7 @@ while (t < HOURS * 3600) {
 }
 console.table(rows);
 console.log(HERO, 'mortes por inimigo', killers);
+console.log('risco', Object.entries(risk).map(([b, r]) => `${b}-${+b + 3}: ${(r.deaths / r.h).toFixed(1)}/h ${r.h.toFixed(1)}h vida ${Math.round(100 * r.low / Math.max(1, r.maps))}%`).join(' | '));
 if (process.env.GEAR) console.log(Object.entries(st.state.equipment).map(([k, i]) => `${k}: ${i.name || getBase(i).name} ${i.level || i.rarity}`).join('\n'), '\npassivas', st.state.passives.length, 'es', st.getStats().es, 'magia', Math.round(st.getStats().spellInc));
 if (process.env.DUMP) {
   const p0 = game.player;
