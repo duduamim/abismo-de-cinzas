@@ -5,12 +5,12 @@ import { BAL } from './balance.js';
 import { passiveStats, NODE_BY_ID, canAllocate, canRefund, RESPEC_GOLD } from '../data/passives.js';
 
 import { HEROES } from '../data/classes.js';
+import { readActive, writeActive, lastPlayed } from './storage.js';
 
 export const INV_W = 12;
 export const INV_H = 8;
 export const STASH_W = 12;
 export const STASH_H = 12;
-export const SAVE_KEY = 'abismo-idle-save-v1';
 
 export const SKILL_SLOTS = ['skill1', 'skill2', 'skill3', 'skill4'];
 export const EQUIP_SLOTS = ['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring1', 'ring2', 'flask1', 'flask2', ...SKILL_SLOTS];
@@ -377,13 +377,12 @@ export function isVip() { return Date.now() < state.boosts.vipUntil; }
 export function save() {
   if (!state.player.cls) return; // ainda na escolha de classe
   state.lastSeen = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { console.warn('save falhou', e); }
+  try { writeActive(state); } catch (e) { console.warn('save falhou', e); }
 }
 export function load() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
-    const data = JSON.parse(raw);
+    const data = readActive();
+    if (!data) return false;
     const fresh = freshState();
     Object.assign(state, fresh, data);
     for (const k of ['player', 'area', 'settings', 'market', 'boosts', 'rates', 'stats']) state[k] = { ...fresh[k], ...(data[k] || {}) };
@@ -407,6 +406,8 @@ export function load() {
     // quem jogava antes das classes vira Quebra-Ferro e mantém nível, itens e passivas
     if (!HEROES[state.player.cls]) { state.player.cls = 'quebraferro'; state.player.name = HEROES.quebraferro.name; }
     state.version = 3;
+    // só rende offline o tempo em que nenhum personagem estava jogando
+    state.lastSeen = Math.max(state.lastSeen || 0, lastPlayed());
     state.passives = (state.passives || []).filter((id) => NODE_BY_ID[id]).slice(0, state.player.level - 1);
     markDirty();
     return true;
@@ -414,8 +415,4 @@ export function load() {
     console.warn('load falhou', e);
     return false;
   }
-}
-export function wipe() {
-  localStorage.removeItem(SAVE_KEY);
-  newCharacter();
 }
